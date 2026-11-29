@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { keys } from '../keys';
+import { indexLayers, maskOutline, outlinePath, shiftOutline } from '../../render/mask';
 import type { Card, CardSet, Game, Layer, Pt, Rect } from '../../model/types';
 import type { AssetStore } from '../../render/assets';
 import { renderCard, templateSize, type RenderWarning } from '../../render/renderCard';
@@ -83,6 +84,15 @@ export function TemplateCanvas(props: Props) {
   const size = templateSize(game, landscape);
   const items = useMemo(() => flatten(layers), [layers]);
   const sel = items.find((i) => i.layer.id === selected) ?? null;
+  // The outline the selected picture (or group) is cut to, drawn on the card while it is selected.
+  const selMask = useMemo(() => {
+    const l = sel?.layer;
+    const mask = l?.type === 'image' ? l.mask : l?.type === 'group' ? l.clip : undefined;
+    if (!sel || !l || !mask) return null;
+    const at: Pt = l.type === 'group' ? [sel.geo.offset[0] + (l.offset?.[0] ?? 0), sel.geo.offset[1] + (l.offset?.[1] ?? 0)] : sel.geo.offset;
+    const o = maskOutline(mask, l.type === 'image' ? l.rect : null, at, indexLayers(layers));
+    return o && outlinePath(shiftOutline(o, at));
+  }, [sel, layers]);
   const stageRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   // How big the card is drawn on screen now (1 = 100%), also while "Fit" decides the size.
@@ -441,6 +451,7 @@ export function TemplateCanvas(props: Props) {
             if (it.hidden && it.layer.id !== selected) return null;
             return <rect key={it.layer.id} x={x} y={y} width={w} height={h} className={'g-box' + (it.layer.id === selected ? ' sel' : '') + (it.locked ? ' locked' : '')} />;
           })}
+          {selMask && <path d={selMask} className="g-mask" />}
           {sel && sel.geo.kind === 'poly' && (
             <>
               <polygon points={sel.geo.points.map(([x, y]) => `${x + sel.geo.offset[0]},${y + sel.geo.offset[1]}`).join(' ')} className="g-poly" />

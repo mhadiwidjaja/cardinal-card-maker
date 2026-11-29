@@ -10,7 +10,8 @@ export function layerGeometry(layer: Layer, offset: Pt = [0, 0]): Geo | null {
     const own = layer.offset ?? [0, 0];
     const inner: Pt = [offset[0] + own[0], offset[1] + own[1]];
     const boxes = layer.layers.map((c) => layerGeometry(c, inner)).filter((g): g is Geo => g !== null).map(geoBounds);
-    const rect = layer.clip?.rect ? shift(layer.clip.rect, inner) : boxes.length ? union(boxes) : null;
+    const clipRect = layer.clip && !('layer' in layer.clip) ? layer.clip.rect : undefined;
+    const rect = clipRect ? shift(clipRect, inner) : boxes.length ? union(boxes) : null;
     return rect ? { kind: 'group', rect, offset, own } : null;
   }
   if (layer.type === 'text' && layer.polygon && layer.polygon.length >= 3) return { kind: 'poly', points: layer.polygon, offset, prop: 'polygon' };

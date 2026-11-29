@@ -141,6 +141,15 @@ export interface ShapeLayer extends LayerBase {
   stroke?: Stroke;
 }
 
+/**
+ * What a picture (or a group) is cut to. Either another layer's shape, kept in step with it
+ * (e.g. `{ layer: 'rules' }` for the rules text area), or a shape of its own, in template px.
+ * A shape without a rect uses the layer's own box. `inset` shrinks the outline inwards.
+ */
+export type Mask =
+  | { layer: string; inset?: number }
+  | { shape: 'rect' | 'roundrect' | 'ellipse' | 'polygon'; rect?: Rect; points?: Pt[]; radius?: number; inset?: number };
+
 export interface ImageLayer extends LayerBase {
   type: 'image';
   /** File path inside the game's assets folder; may contain {expressions}. */
@@ -150,6 +159,8 @@ export interface ImageLayer extends LayerBase {
   /** Where the image sits when it doesn't fill the box (0..1 each). Default centre. */
   focus?: [number, number];
   radius?: number;
+  /** Cut the picture to a shape, e.g. the rules text area. */
+  mask?: Mask;
 }
 
 export interface TextLayer extends LayerBase {
@@ -190,7 +201,8 @@ export interface IconsLayer extends LayerBase {
 export interface GroupLayer extends LayerBase {
   type: 'group';
   layers: Layer[];
-  clip?: { shape: 'rect' | 'roundrect' | 'ellipse' | 'polygon'; rect?: Rect; points?: Pt[]; radius?: number };
+  /** Cut everything in the group to a shape: its own, or another layer's. */
+  clip?: Mask;
   offset?: Pt;
 }
 

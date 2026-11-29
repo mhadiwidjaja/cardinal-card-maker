@@ -14,6 +14,7 @@ import type {
   IconsLayer,
   ImageLayer,
   Layer,
+  Mask,
   Paint,
   Pt,
   Rect,
@@ -23,6 +24,7 @@ import type {
   TextLayer,
 } from '../model/types';
 import type { AssetStore, LoadedImage } from './assets';
+import { indexLayers, intersectRects, maskOutline, outlineBounds, traceOutline, type LayerIndex, type Outline } from './mask';
 import { layoutText, type LayoutResult, type Measurer, type Region } from './textLayout';
 
 /**
@@ -152,6 +154,8 @@ interface Env {
   measure: Measurer;
   warnings: RenderWarning[];
   mode: RenderRequest['mode'];
+  /** Every layer of the face (hidden ones too), for masks that use another layer's shape. */
+  layers: LayerIndex;
 }
 
 export function gameIcons(game: Game): { defs: Record<string, IconDef>; lookup: IconLookup } {
@@ -292,13 +296,28 @@ function resolvePaint(p: Paint, env: Env): string | CanvasGradientSpec {
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-function drawAll(ctx: Ctx, items: Prepared[], env: Env, boxes: LayerBox[]) {
+/** The outline a layer's mask cuts it to, in the layer's coordinates; `at` is where they start on the card. */
+function maskFor(mask: Mask, ownBox: Rect | null, at: Pt, env: Env, layerId: string): Outline | null {
+  if ('layer' in mask && !env.layers.has(mask.layer)) {
+    env.warnings.push({ layer: layerId, message: `Mask: there is no layer "${mask.layer}"` });
+    return null;
+  }
+  return maskOutline(mask, ownBox, at, env.layers);
+}
+
+function drawAll(ctx: Ctx, items: Prepared[], env: Env, boxes: LayerBox[], at: Pt = [0, 0]) {
   for (const p of items) {
     ctx.save();
     const l = p.layer;
     if (l.opacity !== undefined) ctx.globalAlpha *= Math.max(0, Math.min(1, l.opacity));
     if (l.blend) ctx.globalCompositeOperation = l.blend;
     const box = layerBox(p);
+    // A picture's mask stays put on the card: it is applied before the picture is turned.
+    const mask = p.kind === 'image' && p.layer.mask ? maskFor(p.layer.mask, p.layer.rect ?? null, at, env, l.id) : null;
+    if (mask) {
+      traceOutline(ctx, mask);
+      ctx.clip();
+    }
     if (l.rotate && box) {
       const cx = box[0] + box[2] / 2;
       const cy = box[1] + box[3] / 2;
@@ -306,7 +325,7 @@ function drawAll(ctx: Ctx, items: Prepared[], env: Env, boxes: LayerBox[]) {
       ctx.rotate((l.rotate * Math.PI) / 180);
       ctx.translate(-cx, -cy);
     }
-    if (box) boxes.push({ id: l.id, rect: box, frame: p.kind === 'image' ? frameBox(p) : undefined, check: layerCheck(p, box) });
+    if (box) boxes.push({ id: l.id, rect: box, frame: p.kind === 'image' ? frameBox(p) : undefined, check: layerCheck(p, box, mask) });
     switch (p.kind) {
       case 'shape':
         drawShape(ctx, p);
@@ -323,13 +342,15 @@ function drawAll(ctx: Ctx, items: Prepared[], env: Env, boxes: LayerBox[]) {
       case 'group': {
         const g = p.layer;
         if (g.offset) ctx.translate(g.offset[0], g.offset[1]);
-        if (g.clip) {
-          shapePath(ctx, g.clip.shape, g.clip.rect, g.clip.points, g.clip.radius);
+        const [ox, oy] = g.offset ?? [0, 0];
+        const inside: Pt = [at[0] + ox, at[1] + oy];
+        const clip = g.clip ? maskFor(g.clip, null, inside, env, g.id) : null;
+        if (clip) {
+          traceOutline(ctx, clip);
           ctx.clip();
         }
         const inner: LayerBox[] = [];
-        drawAll(ctx, p.children, env, inner);
-        const [ox, oy] = g.offset ?? [0, 0];
+        drawAll(ctx, p.children, env, inner, inside);
         const move = (r: Rect): Rect => [r[0] + ox, r[1] + oy, r[2], r[3]];
         for (const b of inner) boxes.push({ ...b, rect: move(b.rect), check: b.check && { ...b.check, ink: b.check.ink && move(b.check.ink) } });
         break;
@@ -341,7 +362,11 @@ function drawAll(ctx: Ctx, items: Prepared[], env: Env, boxes: LayerBox[]) {
 
 function layerBox(p: Prepared): Rect | null {
   const l = p.layer;
-  if (l.type === 'group') return l.clip?.rect ?? null;
+  if (l.type === 'group') {
+    const c = l.clip;
+    if (!c || 'layer' in c) return null;
+    return c.rect ?? (c.points?.length ? polyBounds(c.points) : null);
+  }
   if (l.type === 'text' && l.polygon && l.polygon.length >= 3) return polyBounds(l.polygon);
   if (l.type === 'shape' && l.shape === 'polygon' && l.points?.length) return polyBounds(l.points);
   return (l as { rect?: Rect }).rect ?? null;
@@ -551,7 +576,7 @@ function textInk(layout: LayoutResult, m: Measurer): Rect | null {
   return x1 > x0 ? [x0, y0, x1 - x0, y1 - y0] : null;
 }
 
-function layerCheck(p: Prepared, box: Rect): LayerCheck {
+function layerCheck(p: Prepared, box: Rect, mask: Outline | null = null): LayerCheck {
   const check: LayerCheck = { type: p.layer.type };
   if (p.kind === 'text') {
     check.ink = p.ink ?? undefined;
@@ -561,7 +586,8 @@ function layerCheck(p: Prepared, box: Rect): LayerCheck {
     if (p.layer.stroke && p.strokeColor !== 'none') check.stroke = p.layer.stroke.width;
   } else if (p.kind === 'image' && p.image) {
     const place = placement(p);
-    check.ink = box;
+    // A masked picture only shows where box and mask overlap.
+    check.ink = mask ? (intersectRects(box, outlineBounds(mask)) ?? undefined) : box;
     check.image = { src: p.src, width: p.image.width, height: p.image.height, drawnW: place?.w ?? box[2], drawnH: place?.h ?? box[3] };
   } else if (p.kind === 'shape') {
     if (p.stroke && p.stroke.width > 0 && p.stroke.color !== 'none') check.stroke = p.stroke.width;
@@ -760,6 +786,7 @@ export async function renderCard(canvas: HTMLCanvasElement | OffscreenCanvas, re
     measure: canvasMeasurer(),
     warnings,
     mode: req.mode,
+    layers: indexLayers(face.layers),
   };
   const prepared = await prepareLayers(face.layers, env);
 

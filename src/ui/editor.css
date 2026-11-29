@@ -94,6 +94,34 @@ input.num { width: 64px; }
 .lbtns .lflag.on, .lbtns .lflag[aria-pressed='true'] { opacity: 1; color: var(--text); background: transparent; }
 .lbtns .lflag[aria-pressed='true']:hover { background: var(--panel); }
 .layer-props { padding-bottom: 20px; }
+/* The panel in sections, like Figma: a header with the layer's name, then titled groups that fold away. */
+.lp-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.lp-kind { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.lp-head .lp-name { flex: 1; min-width: 120px; font-weight: 600; border-color: transparent; background: transparent; padding: 3px 6px; }
+.lp-head .lp-name:hover, .lp-head .lp-name:focus { border-color: var(--border); background: var(--bg); }
+.lp-id { width: 100%; padding-left: 6px; }
+.lp-section { border-bottom: 1px solid var(--border); }
+.lp-section-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 9px 10px; border: none; border-radius: 0; background: transparent; text-align: left; font-size: 12px; cursor: pointer; }
+.lp-section-head:hover { background: var(--accent-soft); }
+.lp-section-head .chev { display: inline-block; width: 10px; color: var(--muted); transition: transform 0.12s; }
+.lp-section.open .chev { transform: rotate(90deg); }
+.lp-title { font-weight: 600; }
+.lp-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.lp-summary { flex: 1; min-width: 0; text-align: right; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-section-body { padding: 0 0 10px; }
+.lp-section-body .hint { margin: 2px 10px 0 98px; }
+.prop.wide { grid-template-columns: 1fr 18px; }
+/* Short number settings side by side, two to a row. */
+.prop-grid { display: grid; grid-template-columns: 1fr 1fr; }
+.prop-grid { padding: 0 0 0 88px; column-gap: 8px; }
+.prop-grid .prop { grid-template-columns: 1fr 18px; row-gap: 1px; padding: 3px 0; }
+.prop-grid .prop > label { grid-column: 1 / -1; padding-top: 0; font-size: 11px; }
+.prop-grid .prop input.num { width: 100%; }
+.optional.on { flex-direction: row; }
+.mask-in { display: flex; flex-direction: column; gap: 4px; }
+.mask-in select { width: 100%; }
+.choose-image { flex-shrink: 0; }
+.image-choice .expr { flex: 1; min-width: 0; }
 .prop { display: grid; grid-template-columns: 82px 1fr 18px; gap: 6px; align-items: start; padding: 3px 10px; font-size: 12px; }
 .prop > label { padding-top: 4px; color: var(--muted); }
 .prop.over > label { color: var(--accent); font-weight: 600; }
@@ -109,7 +137,12 @@ input.num { width: 64px; }
 .expr { display: flex; flex-direction: column; gap: 2px; }
 .expr .insert { align-self: flex-start; font-size: 11px; }
 .font-in { display: flex; flex-direction: column; gap: 3px; }
-.rect-in input.num { width: 56px; }
+/* x, y, w, h as a 2 × 2 grid, like Figma. */
+.inline.rect-in { display: grid; grid-template-columns: 12px 1fr 12px 1fr; gap: 4px 6px; align-items: center; }
+.rect-in input.num { width: 100%; }
+.font-in .inline { flex-wrap: nowrap; }
+.prop .ctl .font-in .inline select { width: auto; }
+.font-in .inline input.num { width: 56px; }
 .text-background { margin: 0 10px 4px 24px; border-left: 2px solid var(--border); }
 .text-background .prop.sub { grid-template-columns: 58px 1fr; padding-left: 8px; }
 .pad-in { flex-wrap: wrap; gap: 2px 6px; }
@@ -126,3 +159,4 @@ input.num { width: 64px; }
 .stress-grid figcaption .error { color: var(--error); }
 .stress-grid figcaption .warning { color: var(--warning); }
 .g-box.sel.locked { stroke-dasharray: 5 3; }
+.g-mask { fill: none; stroke: #e07b00; stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }

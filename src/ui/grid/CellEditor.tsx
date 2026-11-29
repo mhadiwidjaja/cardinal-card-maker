@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Field } from '../../model/types';
+import { useChooseImage } from '../ImagePicker';
 
 interface Props {
   field?: Field;
@@ -20,6 +21,9 @@ export function CellEditor({ field, initial, replace, templates, imageFiles, onC
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement & HTMLSelectElement>(null);
   const done = useRef(false);
+  // While the picture picker is open, leaving the cell must not save it yet.
+  const picking = useRef(false);
+  const choose = useChooseImage();
 
   useEffect(() => {
     const el = ref.current;
@@ -146,8 +150,26 @@ export function CellEditor({ field, initial, replace, templates, imageFiles, onC
         spellCheck={field?.type === 'text' || field?.type === 'richtext'}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => keys(e, false)}
-        onBlur={() => commit(value)}
+        onBlur={() => !picking.current && commit(value)}
       />
+      {field?.type === 'image' && choose && (
+        <button
+          type="button"
+          className="cell-choose"
+          title="Choose a picture"
+          aria-label="Choose a picture"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={async () => {
+            picking.current = true;
+            const v = await choose({ root: { folder: 'art' }, value });
+            picking.current = false;
+            if (v !== null) commit(v);
+            else ref.current?.focus();
+          }}
+        >
+          …
+        </button>
+      )}
       {field?.type === 'image' && (
         <datalist id="image-files">
           {imageFiles.map((f) => (

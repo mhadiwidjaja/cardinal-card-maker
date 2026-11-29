@@ -89,11 +89,11 @@ Layer types (full definitions: `src/model/types.ts`):
 
 | Type | Properties |
 |---|---|
-| `image` | `src` (path in assets, may contain `{expressions}`), `rect`, `fit` (cover/contain/stretch), `focus` [x, y] 0..1, `radius` |
+| `image` | `src` (path in assets, may contain `{expressions}`), `rect`, `fit` (cover/contain/stretch), `focus` [x, y] 0..1, `radius`, `mask`: {layer, inset} to cut the picture to another layer's shape (e.g. the rules text area, even a hidden shape layer), or {shape: rect/roundrect/ellipse/polygon, rect/points, radius, inset} for a shape of its own (without a rect it uses the picture's box) |
 | `text` | `text` (with `{expressions}`; markup applies), `rect` **or** `polygon`, `font` {family, size, weight, style}, `color`, `align` (left/center/right/justify), `valign`, `lineHeight`, `paragraphSpacing`, `shrink` {min}, `letterSpacing`, `stroke` {color, width}, `shadow` {color, blur, dx, dy}, `background` {color, fit (text/lines/box), padding (number or [top, right, bottom, left]), radius, border {color, width, sides}}, `iconScale`, `transform` (uppercase/lowercase), `reminders` (auto/all/none) |
 | `shape` | `shape` (rect/roundrect/ellipse/polygon), `rect` or `points`, `radius`, `fill` (colour text or {type: linear/radial, angle, stops}), `stroke` |
 | `icons` | `icons` (expression giving a comma list) or `repeat` {icon, count}, `rect`, `size`, `gap`, `direction` (row/column), `align` (start/center/end) |
-| `group` | `layers`, `offset` [x, y], `clip` {shape, rect/points, radius} |
+| `group` | `layers`, `offset` [x, y], `clip`: the same as an image's `mask` |
 
 Every layer has `id`, `name`, `showIf` (expression), `opacity`, `blend` (canvas composite mode), `rotate` (degrees), `locked`, `hidden`.
 

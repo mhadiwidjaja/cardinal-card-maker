@@ -6,6 +6,8 @@ import { framingColumn } from '../../model/framing';
 import type { Card, CardSet, Field, Game } from '../../model/types';
 import { splitList } from '../../expr/expr';
 import { keys } from '../keys';
+import type { AssetStore } from '../../render/assets';
+import { Thumb, useChooseImage } from '../ImagePicker';
 
 interface Props {
   game: Game;
@@ -14,9 +16,11 @@ interface Props {
   readOnly: boolean;
   imageFiles: string[];
   onValue: (column: string, value: string) => void;
+  /** For thumbnails of image fields. */
+  assets?: AssetStore;
 }
 
-export function CardInspector({ game, set, card, readOnly, imageFiles, onValue }: Props) {
+export function CardInspector({ game, set, card, readOnly, imageFiles, onValue, assets }: Props) {
   const problems = cardProblems(game, card);
   const resolve = cardResolver(game, card, set);
   const templates = Object.values(game.templates)
@@ -59,6 +63,7 @@ export function CardInspector({ game, set, card, readOnly, imageFiles, onValue }
                   readOnly={readOnly}
                   templates={templates}
                   imageFiles={imageFiles}
+                  assets={assets}
                   onValue={(v) => onValue(f.id, v)}
                 />
               )}
@@ -76,8 +81,9 @@ export function CardInspector({ game, set, card, readOnly, imageFiles, onValue }
   );
 }
 
-function FieldInput({ id, field, value, readOnly, templates, imageFiles, onValue }: { id: string; field: Field; value: string; readOnly: boolean; templates: string[]; imageFiles: string[]; onValue: (v: string) => void }) {
+function FieldInput({ id, field, value, readOnly, templates, imageFiles, assets, onValue }: { id: string; field: Field; value: string; readOnly: boolean; templates: string[]; imageFiles: string[]; assets?: AssetStore; onValue: (v: string) => void }) {
   const [draft, setDraft] = useState(value);
+  const choose = useChooseImage();
   useEffect(() => setDraft(value), [value]);
   const commit = (v: string = draft) => {
     if (v !== value) onValue(v);
@@ -146,7 +152,7 @@ function FieldInput({ id, field, value, readOnly, templates, imageFiles, onValue
       />
     );
   }
-  return (
+  const input = (
     <>
       <input
         id={id}
@@ -172,5 +178,26 @@ function FieldInput({ id, field, value, readOnly, templates, imageFiles, onValue
         </datalist>
       )}
     </>
+  );
+  if (field.type !== 'image') return input;
+  // A picture field: its thumbnail, the file name, and a button to pick from the art folder.
+  return (
+    <div className="insp-image">
+      {assets && value.trim() && <Thumb assets={assets} path={`art/${value.trim()}`} size={44} />}
+      {input}
+      {choose && !readOnly && (
+        <button
+          type="button"
+          className="choose-image"
+          aria-label={`Choose a picture for ${field.label ?? field.id}`}
+          onClick={async () => {
+            const v = await choose({ root: { folder: 'art' }, value, title: `Choose a picture for ${field.label ?? field.id}` });
+            if (v !== null) onValue(v);
+          }}
+        >
+          Choose…
+        </button>
+      )}
+    </div>
   );
 }

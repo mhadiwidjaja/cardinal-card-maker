@@ -17,6 +17,7 @@ import type { Card, CardSet, Game } from '../model/types';
 import { writeXlsx } from '../model/xlsx';
 import type { AssetStore } from '../render/assets';
 import { CardPreview } from './CardPreview';
+import { ImagePickerProvider } from './ImagePicker';
 import { framingColumn } from '../model/framing';
 import { download, slug } from './download';
 import { CardGrid, type CellChange, type Column } from './grid/CardGrid';
@@ -58,6 +59,8 @@ export function CardsView({ game, set, assets, assetVersion, project, active = t
   const [wording, setWording] = useState(false);
   const [naming, setNaming] = useState(false);
   const [imageFiles, setImageFiles] = useState<string[]>([]);
+  // Bumped when the image picker copies new files in, so the list of art files is read again.
+  const [filesVersion, setFilesVersion] = useState(0);
   const readOnly = !project.fs?.writable;
 
   const undo = useRef<CardSet[]>([]);
@@ -105,7 +108,7 @@ export function CardsView({ game, set, assets, assetVersion, project, active = t
       .then((ok) => (ok ? project.fs!.list(dir) : []))
       .then((entries) => setImageFiles(entries.filter((e) => e.kind === 'file' && /\.(png|jpe?g|webp|gif|svg)$/i.test(e.name)).map((e) => e.name)))
       .catch(() => setImageFiles([]));
-  }, [project.fs, game.path, assetVersion]);
+  }, [project.fs, game.path, assetVersion, filesVersion]);
 
   const columns: Column[] = useMemo(() => {
     const ids = setColumns(game, set);
@@ -234,6 +237,7 @@ export function CardsView({ game, set, assets, assetVersion, project, active = t
   };
 
   return (
+    <ImagePickerProvider fs={project.fs} game={game} assets={assets} onAssetsChanged={() => setFilesVersion((n) => n + 1)}>
     <div
       className="cards-view workbench"
       onKeyDown={(e) => {
@@ -312,7 +316,7 @@ export function CardsView({ game, set, assets, assetVersion, project, active = t
         <ResizeHandle panel="right" width={inspW} size={INSPECTOR} onWidth={setInspW} label="Inspector width" />
         <aside className="wb-inspector" style={{ width: inspW }}>
           {card ? (
-            <CardInspector game={game} set={set} card={card} readOnly={readOnly} imageFiles={imageFiles} onValue={setValue} />
+            <CardInspector game={game} set={set} card={card} readOnly={readOnly} imageFiles={imageFiles} onValue={setValue} assets={assets} />
           ) : (
             <p className="muted pad">No card selected.</p>
           )}
@@ -421,6 +425,7 @@ export function CardsView({ game, set, assets, assetVersion, project, active = t
         />
       )}
     </div>
+    </ImagePickerProvider>
   );
 }
 

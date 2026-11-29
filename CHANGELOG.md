@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0]
+
+### New
+
+- **Masks.** An image layer can be cut to a shape, so nothing shows outside it. Pick **The shape of a layer…** to use, for example, the rules text area: a faction logo set behind the rules text then never sticks out of a shaped box. The mask follows that layer when it moves or changes shape, also in templates that extend it. **Inset** keeps the picture inside the edge. Masks can also be an ellipse or a rounded box, and a group can clip everything in it the same way. For a custom outline, draw a shape layer, hide it, and mask to it.
+- **Choose pictures by thumbnail.** A **Choose…** button opens a picker with thumbnails, folder tabs, search, **+ New folder** and **Add files**. It works for an image layer's file in the Templates tab, for picture fields in the card inspector (with a thumbnail next to the field), and for picture cells in the sheet (**…** while editing).
+- **One file per field value.** When you pick a file named after a field value, like `logos/Scout.svg` for the subtype Scout, the picker offers `logos/{subtype}.svg`, so every card shows its own subtype's file. The layer panel then lists every subtype and marks the ones that have no file yet.
+
+### Changed
+
+- **A tidier layer panel.** The layer settings are grouped into sections that fold away, like Figma's design panel: the layer's text or picture first, then typography or shape, position and fit, effects, mask, and layer settings, with the JSON last. Folded sections show a short summary, and a dot marks sections where an extending template changes something. Position is a compact x / y / w / h grid, and the size, weight and italic of a font share one line.
+
+### Fixed
+
+- In a template that extends another, an outline, shadow or background set by the base template can now be turned off. Before, unticking it did nothing. Setting a value back to its default (rotation 0, no letter spacing, regular weight…) works the same way. The ↺ button still brings back the inherited setting.
+
 ## [0.2.1]
 
 ### Changed

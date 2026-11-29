@@ -1049,7 +1049,7 @@ test('template editor: a text background that follows the text, with an outline 
   await page.locator('.text-background').getByRole('button', { name: 'each line' }).click();
   await page.locator('.text-background .prop:has(> label:text-is("Outline")) input[type=checkbox]').check();
   for (const side of ['top', 'right', 'left']) await page.locator('.text-background').getByRole('button', { name: side, exact: true }).click();
-  await page.locator('.json-entry summary').click();
+  await page.getByRole('button', { name: 'Template file (JSON)' }).click();
   const json = JSON.parse(await page.locator('.json-entry textarea').inputValue());
   assert(json.background?.fit === 'lines', 'fit saved: ' + JSON.stringify(json.background));
   assert(JSON.stringify(json.background?.border?.sides) === '["bottom"]', 'only the bottom outline: ' + JSON.stringify(json.background?.border));
@@ -1166,6 +1166,115 @@ test('layer list: hide and lock show as icons on every row, and a locked layer s
   await row.click();
   assert((await x.inputValue()) === before, 'a locked layer does not move');
   assert((await page.locator('.g-handle').count()) === 0, 'no resize handles on a locked layer');
+  assert(errors.length === 0, 'console errors: ' + errors.join('\n'));
+});
+
+test('template editor: outline, shadow and background set in a base template can be turned off in one that extends it', async (browser) => {
+  const { page, errors } = await newPage(browser, '?demo&tab=templates');
+  const prop = (label) => page.locator(`.prop:has(> label:text-is("${label}")) input[type=checkbox]`).first();
+  await page.locator('.tpl-list li', { hasText: /^_base/ }).click();
+  await page.locator('.layer-list li', { hasText: /^.?name/ }).first().click();
+  for (const label of ['Outline', 'Shadow', 'Background']) await prop(label).check();
+  await page.locator('.tpl-list li', { hasText: /^Unit/ }).click();
+  await page.locator('.layer-list li', { hasText: /^.?name/ }).first().click();
+  for (const label of ['Outline', 'Shadow', 'Background']) {
+    assert(await prop(label).isChecked(), `${label} is inherited from _base`);
+    await prop(label).uncheck();
+    await until(async () => !(await prop(label).isChecked()), `${label} turns off`);
+  }
+  await page.getByRole('button', { name: 'Template file (JSON)' }).click();
+  const own = JSON.parse(await page.locator('.json-entry textarea').inputValue());
+  assert(own.stroke === null && own.shadow === null && own.background === null, 'Unit removes the inherited settings: ' + JSON.stringify(own));
+  // ↺ brings the inherited outline back.
+  await page.locator('.prop:has(> label:text-is("Outline")) .reset').click();
+  await until(async () => prop('Outline').isChecked(), 'reset shows the inherited outline again');
+  assert(errors.length === 0, 'console errors: ' + errors.join('\n'));
+});
+
+/** One pixel of the template editor's card, at template coordinates. */
+const editorPixel = (page, x, y) =>
+  page.locator('.editor-card canvas').evaluate(
+    (c, [x, y]) => {
+      const vb = c.parentElement.querySelector('svg').viewBox.baseVal;
+      const s = c.width / vb.width;
+      return Array.from(c.getContext('2d').getImageData(Math.round(x * s), Math.round(y * s), 1, 1).data);
+    },
+    [x, y],
+  );
+
+test('mask: a picture is cut to the shape of the rules text area', async (browser) => {
+  const { page, errors } = await newPage(browser, '?demo&tab=templates');
+  await page.locator('.tpl-list li', { hasText: /^Unit/ }).click();
+  await page.locator('.layer-list li', { hasText: 'rules' }).first().click();
+  await page.locator('.layer-list select').selectOption('image');
+  const prop = (l) => page.locator(`.prop:has(> label:text-is("${l}"))`);
+  await prop('File').locator('textarea').fill('icons/fire.svg');
+  const r = prop('Position').locator('input.num');
+  for (const [i, v] of [60, 520, 700, 700].entries()) await r.nth(i).fill(String(v));
+  await prop('Fit').getByRole('button', { name: 'stretch' }).click();
+  await page.waitForTimeout(400);
+  await prop('Cut to').locator('select').first().selectOption('layer');
+  await prop('Cut to').locator('select').nth(1).selectOption('rules');
+  const mask = await page.locator('.g-mask').evaluate((p) => {
+    const b = p.getBBox();
+    return { x: b.x, y: b.y, w: b.width, h: b.height };
+  });
+  // Just below the rules area, still inside the picture's box.
+  const below = [mask.x + mask.w / 2, mask.y + mask.h + 12];
+  const inside = [mask.x + mask.w / 2, mask.y + mask.h - 12];
+  await page.waitForTimeout(400);
+  const masked = { below: await editorPixel(page, ...below), inside: await editorPixel(page, ...inside) };
+  await prop('Cut to').locator('select').first().selectOption('none');
+  await until(async () => (await page.locator('.g-mask').count()) === 0, 'no mask outline without a mask');
+  await page.waitForTimeout(400);
+  const whole = { below: await editorPixel(page, ...below), inside: await editorPixel(page, ...inside) };
+  assert(JSON.stringify(masked.below) !== JSON.stringify(whole.below), `outside the mask the picture is cut away (${masked.below} vs ${whole.below})`);
+  assert(JSON.stringify(masked.inside) === JSON.stringify(whole.inside), `inside the mask it is drawn as before (${masked.inside} vs ${whole.inside})`);
+  assert(errors.length === 0, 'console errors: ' + errors.join('\n'));
+});
+
+test('image picker: choose by thumbnail in a template, and use each card’s own subtype for its logo', async (browser) => {
+  const { page, errors } = await newPage(browser, '?opfs&fresh&tab=templates');
+  await page.locator('.tpl-list li', { hasText: /^Unit/ }).click();
+  await page.locator('.layer-list li', { hasText: 'rules' }).first().click();
+  await page.locator('.layer-list select').selectOption('image');
+  const file = page.locator('.prop:has(> label:text-is("File")) textarea');
+  await page.locator('.layer-props .choose-image').click();
+  const picker = page.getByRole('dialog', { name: 'Choose a picture' });
+  await picker.getByRole('tab', { name: 'icons' }).click();
+  await picker.getByRole('option', { name: /fire\.svg/ }).click();
+  await until(async () => (await file.inputValue()) === 'icons/fire.svg', 'picked file is set');
+  // A new folder with a logo named after a subtype.
+  await page.locator('.layer-props .choose-image').click();
+  page.__dialogAnswer = 'logos';
+  await picker.getByRole('button', { name: '+ New folder' }).click();
+  page.__dialogAnswer = undefined;
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="purple"/></svg>';
+  await picker.locator('input[type=file]').setInputFiles({ name: 'Scout.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
+  await picker.getByRole('option', { name: /Scout\.svg/ }).click();
+  await picker.getByRole('button', { name: 'Use logos/{subtype}.svg' }).click();
+  await until(async () => (await file.inputValue()) === 'logos/{subtype}.svg', 'the file name follows the subtype');
+  const summary = page.locator('.pattern-files summary');
+  await until(async () => /have no file/.test(await summary.innerText()), 'the subtypes without a logo are listed');
+  assert(await page.locator('.pattern-files li:not(.missing)', { hasText: 'Scout' }).count(), 'Scout has its logo');
+  assert(errors.length === 0, 'console errors: ' + errors.join('\n'));
+});
+
+test('image picker: choose a card’s art from the inspector and from a spreadsheet cell', async (browser) => {
+  const { page, errors } = await newPage(browser, '?opfs&fresh');
+  await page.getByRole('button', { name: /Choose a picture for art/ }).click();
+  const picker = page.getByRole('dialog');
+  await picker.getByRole('option', { name: /maelstrom\.svg/ }).click();
+  await until(async () => (await page.locator('#insp-art').inputValue()) === 'maelstrom.svg', 'inspector shows the chosen art');
+  assert(await page.locator('.insp-image .thumb canvas').count(), 'a thumbnail next to the field');
+  // In the sheet: the art column of the second card.
+  const headers = await page.locator('.grid thead th').allInnerTexts();
+  const artCol = headers.findIndex((h) => h.trim().toLowerCase().startsWith('art')) - 1;
+  assert(artCol >= 0, 'art column found: ' + headers.join('|'));
+  await cell(page, 1, artCol).dblclick();
+  await page.locator('.cell-choose').click();
+  await page.getByRole('dialog').getByRole('option', { name: /quake\.svg/ }).click();
+  await until(async () => (await cell(page, 1, artCol).innerText()).trim() === 'quake.svg', 'cell shows the chosen art');
   assert(errors.length === 0, 'console errors: ' + errors.join('\n'));
 });
 

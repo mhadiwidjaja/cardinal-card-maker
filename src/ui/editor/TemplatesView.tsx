@@ -10,6 +10,7 @@ import {
   moveLayer,
   ownEntry,
   replaceOwnEntry,
+  clearLayerProp,
   setLayerProp,
   toggleLayerFlag,
   uniqueLayerId,
@@ -23,6 +24,7 @@ import { LayerProps } from './LayerProps';
 import { TemplateCanvas, type GeoChange } from './TemplateCanvas';
 import { ResizeHandle, usePanelWidth, type PanelSize } from '../ResizeHandle';
 import { StressTest } from './StressTest';
+import { ImagePickerProvider } from '../ImagePicker';
 import { useCommands } from '../commands';
 import { keys } from '../keys';
 
@@ -166,8 +168,14 @@ export function TemplatesView({ game, assets, assetVersion, project, active }: P
     [project, key, templateId],
   );
 
+  // `undefined` turns a property off or back to its default, also when the template it extends sets it.
   const setProp = (layerId: string, path: string[], value: unknown) =>
-    applyOne((ts) => setLayerProp(ts, templateId, activeFace, layerId, path, value), `${templateId}/${layerId}/${path.join('.')}`);
+    applyOne(
+      (ts) => (value === undefined ? clearLayerProp(ts, templateId, activeFace, layerId, path) : setLayerProp(ts, templateId, activeFace, layerId, path, value)),
+      `${templateId}/${layerId}/${path.join('.')}`,
+    );
+  // The ↺ button: drop this template's own setting, so the inherited value shows again.
+  const resetProp = (layerId: string, key: string) => applyOne((ts) => setLayerProp(ts, templateId, activeFace, layerId, [key], undefined));
 
   const onGeometry = (layerId: string, change: GeoChange, phase: 'start' | 'move' | 'end') => {
     if (phase === 'start') {
@@ -292,6 +300,19 @@ export function TemplatesView({ game, assets, assetVersion, project, active }: P
   }
 
   const selLayer = selected ? (findLayer(layers, selected)?.list[findLayer(layers, selected)!.index] ?? null) : null;
+  // Every layer of this face, for masks that use another layer's shape (hidden helper shapes too).
+  const maskLayers = useMemo(() => {
+    const out: { id: string; label: string }[] = [];
+    const walk = (ls: Layer[]) => {
+      for (let i = ls.length - 1; i >= 0; i--) {
+        const l = ls[i]!;
+        if (l.type !== 'group' || l.clip) out.push({ id: l.id, label: l.name && l.name !== l.id ? l.name + ' (' + l.id + ')' : l.id });
+        if (l.type === 'group') walk(l.layers);
+      }
+    };
+    walk(layers);
+    return out;
+  }, [layers]);
   const fontFamilies = ['serif', 'sans-serif', 'monospace', ...(game.def.fonts ?? []).map((f) => f.family)];
 
   useCommands(
@@ -322,6 +343,7 @@ export function TemplatesView({ game, assets, assetVersion, project, active }: P
   }
 
   return (
+    <ImagePickerProvider fs={project.fs} game={game} assets={assets}>
     <div className="templates-view">
       <aside className="tpl-list" style={{ width: listW }}>
         <div className="panel-head">
@@ -500,12 +522,17 @@ export function TemplatesView({ game, assets, assetVersion, project, active }: P
             own={ownEntry(template, activeFace, selLayer.id)}
             inherited={inherited.has(selLayer.id)}
             onProp={(path, v) => setProp(selLayer.id, path, v)}
+            onReset={(key) => resetProp(selLayer.id, key)}
             onReplaceOwn={(entry) => applyOne((ts) => replaceOwnEntry(ts, templateId, activeFace, selLayer.id, entry))}
             fontFamilies={fontFamilies}
+            maskLayers={maskLayers}
+            assets={assets}
+            assetVersion={assetVersion}
           />
         )}
       </aside>
     </div>
+    </ImagePickerProvider>
   );
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveFace } from './resolve';
-import { addLayer, defaultLayer, deleteLayer, moveLayer, ownEntry, setLayerProp, toggleLayerFlag } from './templateOps';
+import { addLayer, clearLayerProp, defaultLayer, deleteLayer, moveLayer, ownEntry, setLayerProp, toggleLayerFlag } from './templateOps';
 import type { TemplateDef } from './types';
 
 function fixture(): Record<string, TemplateDef> {
@@ -127,5 +127,44 @@ describe('toggleLayerFlag', () => {
     expect(ownEntry(on, 'front', 'a')).toEqual({ id: 'a', locked: true });
     const off = toggleLayerFlag(withT(ts, on), 'child', 'front', 'a', 'locked');
     expect(ownEntry(off, 'front', 'a')).toBeNull();
+  });
+});
+
+describe('clearLayerProp', () => {
+  const layer = (ts: Record<string, TemplateDef>, t: TemplateDef, id: string) => resolveFace(withT(ts, t), t.id, 'front')!.layers.find((x) => x.id === id)! as unknown as Record<string, unknown>;
+  const withStyles = () => {
+    const ts = fixture();
+    ts.base = setLayerProp(ts, 'base', 'front', 'b', ['stroke'], { color: '#fff', width: 4 });
+    ts.base = setLayerProp(ts, 'base', 'front', 'b', ['shadow'], { color: '#000', blur: 4 });
+    ts.base = setLayerProp(ts, 'base', 'front', 'b', ['background'], { color: '#fff', border: { color: '#000', width: 2 } });
+    ts.base = setLayerProp(ts, 'base', 'front', 'b', ['rotate'], 5);
+    return ts;
+  };
+  it('turns off an outline, shadow and background that the base template sets', () => {
+    const ts = withStyles();
+    let t = clearLayerProp(ts, 'child', 'front', 'b', ['stroke']);
+    t = clearLayerProp(withT(ts, t), 'child', 'front', 'b', ['shadow']);
+    t = clearLayerProp(withT(ts, t), 'child', 'front', 'b', ['background']);
+    const b = layer(ts, t, 'b');
+    expect(b.stroke).toBeUndefined();
+    expect(b.shadow).toBeUndefined();
+    expect(b.background).toBeUndefined();
+  });
+  it('sets a number back to its default even when the base template sets another value', () => {
+    const ts = withStyles();
+    expect(layer(ts, clearLayerProp(ts, 'child', 'front', 'b', ['rotate']), 'b').rotate).toBeUndefined();
+  });
+  it('turns off part of an inherited setting', () => {
+    const ts = withStyles();
+    const t = clearLayerProp(ts, 'child', 'front', 'b', ['background', 'border']);
+    expect(layer(ts, t, 'b').background).toMatchObject({ color: '#fff', border: null });
+  });
+  it('only removes its own setting when nothing is inherited', () => {
+    const ts = fixture();
+    const on = setLayerProp(ts, 'child', 'front', 'a', ['stroke'], { color: '#000', width: 2 });
+    const off = clearLayerProp(withT(ts, on), 'child', 'front', 'a', ['stroke']);
+    expect(ownEntry(off, 'front', 'a')).toBeNull();
+    const own = clearLayerProp(ts, 'base', 'front', 'a', ['fill']);
+    expect('fill' in own.faces.front!.layers![0]!).toBe(false);
   });
 });

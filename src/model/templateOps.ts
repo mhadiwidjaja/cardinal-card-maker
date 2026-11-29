@@ -78,6 +78,20 @@ export function toggleLayerFlag(templates: Templates, id: string, face: string, 
   return flag({ ...templates, [id]: cleared }) ? setLayerProp(templates, id, face, layerId, [prop], false) : cleared;
 }
 
+/**
+ * Turns a property off (an outline, a shadow, a background…) or back to its default. Removing this
+ * template's own setting is enough unless the template it extends sets it: then `null` is written,
+ * which removes the inherited value. (The ↺ reset button instead removes the setting, to inherit again.)
+ */
+export function clearLayerProp(templates: Templates, id: string, face: string, layerId: string, path: string[]): TemplateDef {
+  const cleared = setLayerProp(templates, id, face, layerId, path, undefined);
+  const layers = resolveFace({ ...templates, [id]: cleared }, id, face)?.layers ?? [];
+  const found = findLayer(layers, layerId);
+  let v: unknown = found ? found.list[found.index] : undefined;
+  for (const k of path) v = v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined;
+  return v === undefined || v === null ? cleared : setLayerProp(templates, id, face, layerId, path, null);
+}
+
 function setPath(obj: Record<string, unknown>, path: string[], value: unknown, isPatch: boolean) {
   const [head, ...rest] = path;
   if (head === undefined) return;

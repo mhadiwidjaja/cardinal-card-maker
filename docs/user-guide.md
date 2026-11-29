@@ -60,7 +60,7 @@ The Cards tab is a **workbench** with four views of the same cards:
 
 - **Card list** (left): every card with a small picture. Click one, or use the arrow keys.
 - **Stage** (middle): the selected card large on the cutting mat, with front/back, bleed, guides, print check and colour vision above it. Drag the art to frame it, scroll to zoom.
-- **Inspector** (right): every field of the selected card as a form, with the right control for each kind of field (lists, checkboxes for multi-choice, yes/no). Text is saved when you leave the field or press Enter (Ctrl+Enter in rules text); Esc undoes your typing.
+- **Inspector** (right): every field of the selected card as a form, with the right control for each kind of field (lists, checkboxes for multi-choice, yes/no). Text is saved when you leave the field or press Enter (Ctrl+Enter in rules text); Esc undoes your typing. Picture fields show a thumbnail and a **Choose…** button that opens the picture picker on `assets/art` (in the sheet, edit the cell and click **…**).
 - **Sheet** (bottom drawer): all cards as a spreadsheet for bulk work: pasting from Excel, fill down, sorting. Drag its header to make it taller or shorter; double-click the header, click **Sheet** or press **Ctrl+J** to open or close it.
 
 Ctrl+Z / Ctrl+Y undo and redo anywhere in the workbench (inside a text field they undo your typing first). The sheet works as follows:
@@ -118,14 +118,17 @@ Cells with a problem (not a number, not one of the choices, unknown template) ge
 Each card's `template` column picks a template. A template is a stack of **layers**:
 
 - **Text:** fixed text or fields, e.g. `{name}` or `ATK {attack}`. You can set the font, size, colour, alignment, outline, shadow and *shrink to fit*. **Background** puts a box behind the text that follows its length: around all the text, behind each line (like a highlighter), or over the whole text area. Set its colour (or none), padding on each side, rounded corners, and an outline on any sides you pick, e.g. only the bottom for an underline. Switch **Text area** to *shape* to draw a polygon that the text wraps inside.
-- **Image:** a file from `assets/`, e.g. `frames/{rarity}.png` or `art/{art}`, with cover, contain or stretch.
+- **Image:** a file from `assets/`, e.g. `frames/{rarity}.png` or `art/{art}`, with cover, contain or stretch. **Choose…** opens a picker with thumbnails of everything in `assets/`, one tab per folder, with search, **+ New folder** and **Add files**. If the file you pick is named after a value of a field (say `logos/Scout.svg`, and Scout is a subtype), it offers `logos/{subtype}.svg` instead, so every card shows its own subtype's logo. Below such a name, the panel lists each subtype and marks the ones that have no file yet.
+- **Mask** (images): cut the picture to a shape, so nothing shows outside it. Pick **The shape of a layer…** and a layer, for example the rules text area. The mask follows that layer when you move or reshape it, also in templates that extend this one. **Inset** keeps the picture a little inside the edge, e.g. clear of a border. For an outline of your own, draw a shape layer, hide it with the eye, and pick that. Masks can also be an ellipse or a rounded box of the picture's own size. A **group** has the same setting, called **Clip**.
 - **Shape:** a rectangle, rounded rectangle, ellipse or polygon, filled with a colour or a gradient.
 
 **Stress test** (template toolbar) draws the template with made-up worst cases: every field at the longest value used in the game, each text field at its longest on its own, all optional fields empty, and every combination of the choices the template changes with (e.g. each element × each rarity). Cards whose text overflows or has to shrink below the print check's minimum get a red border. It also lists layers that no real card shows yet (their show-if rule is never true), so you know they have never been looked at. Nothing is saved.
 - **Icon row:** a list of icons (`{element}`), or one icon repeated (`[gem] × {cost}`).
-- **Group:** layers that move together, optionally clipped to a shape.
+- **Group:** layers that move together, optionally clipped to a shape (see *Mask*).
 
 **Zoom and move around:** Ctrl+scroll (⌘+scroll on a Mac, or pinch on a trackpad) zooms in on the point under the pointer. Ctrl+= and Ctrl+− zoom too, and Ctrl+0 goes back to Fit. The zoom bar in the corner of the card has − and + buttons and a list of sizes. When zoomed in, scroll to move up and down and Shift+scroll to move sideways, or hold Space and drag (or drag with the middle mouse button, or drag the empty area around the card) to move the card like a hand. In the Templates tab these keys zoom the card, not the whole page.
+
+**The layer panel** (right) is in sections, like Figma: what the layer shows first (the text, or the picture), then typography or shape, position, effects, mask, and **Layer** (opacity, blend, show if). Click a section's title to fold it away; the app remembers which are open. A folded section shows a short summary (e.g. *outline, shadow*), and a blue dot marks sections where an extending template changes something. The template file's JSON for the layer is in the last section.
 
 On the card: click to select a layer, drag to move it, and drag the handles to resize. Shift keeps the axis or the aspect ratio. Alt turns off snapping to the guides. The arrow keys nudge (Shift moves 10 px). On polygons, drag the points, double-click an edge to add a point, and Alt+click a point to remove it.
 
