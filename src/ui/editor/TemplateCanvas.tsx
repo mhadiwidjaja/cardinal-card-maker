@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { keys } from '../keys';
 import type { Card, CardSet, Game, Layer, Pt, Rect } from '../../model/types';
 import type { AssetStore } from '../../render/assets';
 import { renderCard, templateSize, type RenderWarning } from '../../render/renderCard';
@@ -30,6 +31,9 @@ interface Props {
   layers: Layer[];
   selected: string | null;
   zoom: number | 'fit';
+  onZoom: (zoom: number | 'fit') => void;
+  /** Whether the Templates tab is showing, so the zoom keys only work there. */
+  active: boolean;
   onSelect: (id: string | null) => void;
   /** phase "start" lets the editor record an undo step before the change. */
   onGeometry: (layerId: string, change: GeoChange, phase: 'start' | 'move' | 'end') => void;
@@ -60,7 +64,7 @@ function flatten(layers: Layer[], offset: Pt = [0, 0], out: Item[] = []): Item[]
 }
 
 export function TemplateCanvas(props: Props) {
-  const { game, set, card, assets, version, templateId, face, layers, selected, zoom, onSelect, onGeometry, onWarnings, landscape } = props;
+  const { game, set, card, assets, version, templateId, face, layers, selected, zoom, onZoom, active, onSelect, onGeometry, onWarnings, landscape } = props;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -76,6 +80,9 @@ export function TemplateCanvas(props: Props) {
   const items = useMemo(() => flatten(layers), [layers]);
   const sel = items.find((i) => i.layer.id === selected) ?? null;
   const stageRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  // How big the card is drawn on screen now (1 = 100%), also while "Fit" decides the size.
+  const [shown, setShown] = useState(1);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -83,19 +90,149 @@ export function TemplateCanvas(props: Props) {
     if (!canvas || !stage || typeof ResizeObserver === 'undefined') return;
     const c = game.def.card;
     const widthMm = (landscape ? c.heightMm : c.widthMm) + 2 * c.bleedMm;
-    const update = () => canvas.clientWidth > 0 && stage.style.setProperty('--mm', `${canvas.clientWidth / widthMm}px`);
+    const update = () => {
+      if (canvas.clientWidth <= 0) return;
+      stage.style.setProperty('--mm', `${canvas.clientWidth / widthMm}px`);
+      setShown(canvas.clientWidth / size.width);
+    };
     const ro = new ResizeObserver(update);
     ro.observe(canvas);
     update();
     return () => ro.disconnect();
-  }, [game, landscape]);
+  }, [game, landscape, size.width]);
+
+  // --- Zoom and pan ---------------------------------------------------------
+  // Ctrl/Cmd + scroll (and a trackpad pinch) zooms the card around the pointer instead of zooming the whole page.
+  // Plain scroll moves up and down, Shift + scroll sideways; Space + drag, middle-button drag or dragging
+  // the empty area around the card moves it like a hand tool.
+  const anchor = useRef<{ x: number; y: number; fx: number; fy: number } | null>(null);
+  const zoomTo = (next: number | 'fit', at?: { x: number; y: number }) => {
+    const el = cardRef.current;
+    const stage = stageRef.current;
+    if (next !== 'fit') next = clampZoom(next);
+    if (el && stage && next !== 'fit') {
+      const r = el.getBoundingClientRect();
+      const s = stage.getBoundingClientRect();
+      const p = at ?? { x: s.left + s.width / 2, y: s.top + s.height / 2 };
+      anchor.current = { x: p.x, y: p.y, fx: (p.x - r.left) / r.width, fy: (p.y - r.top) / r.height };
+    } else anchor.current = null;
+    onZoom(next);
+  };
+  const scaleNow = () => {
+    const el = cardRef.current;
+    return el ? el.getBoundingClientRect().width / size.width : shown;
+  };
+  const zoomBy = (factor: number, at?: { x: number; y: number }) => zoomTo(scaleNow() * factor, at);
+  const latest = useRef({ zoomBy, active });
+  latest.current = { zoomBy, active };
+
+  // Keep the point under the pointer still while zooming.
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    const el = cardRef.current;
+    const stage = stageRef.current;
+    anchor.current = null;
+    if (!a || !el || !stage) return;
+    const r = el.getBoundingClientRect();
+    stage.scrollLeft += r.left + a.fx * r.width - a.x;
+    stage.scrollTop += r.top + a.fy * r.height - a.y;
+  }, [zoom]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const wheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      const d = e.deltaMode === 1 ? e.deltaY * 0.05 : e.deltaMode === 2 ? e.deltaY : e.deltaY * 0.0025;
+      latest.current.zoomBy(Math.exp(-Math.max(-0.5, Math.min(0.5, d))), { x: e.clientX, y: e.clientY });
+    };
+    stage.addEventListener('wheel', wheel, { passive: false });
+    return () => stage.removeEventListener('wheel', wheel);
+  }, []);
+
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  const spaceRef = useRef(false);
+  const hovering = useRef(false);
+  useEffect(() => {
+    const typingIn = (t: EventTarget | null) => {
+      const el = t as HTMLElement | null;
+      return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.tagName === 'BUTTON' || el.isContentEditable);
+    };
+    const down = (e: KeyboardEvent) => {
+      if (!latest.current.active) return;
+      if (e.ctrlKey || e.metaKey) {
+        // The browser's own page zoom keys zoom the card instead while the editor is open.
+        if (e.key === '=' || e.key === '+') (e.preventDefault(), latest.current.zoomBy(ZOOM_STEP));
+        else if (e.key === '-' || e.key === '_') (e.preventDefault(), latest.current.zoomBy(1 / ZOOM_STEP));
+        else if (e.key === '0') (e.preventDefault(), onZoomRef.current('fit'));
+        return;
+      }
+      if (e.code === 'Space' && hovering.current && !typingIn(e.target)) {
+        e.preventDefault();
+        spaceRef.current = true;
+        setSpaceHeld(true);
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      spaceRef.current = false;
+      setSpaceHeld(false);
+    };
+    const blur = () => ((spaceRef.current = false), setSpaceHeld(false));
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
+    };
+  }, []);
+  const onZoomRef = useRef(onZoom);
+  onZoomRef.current = onZoom;
+
+  const pan = useRef<{ x: number; y: number; left: number; top: number; moved: boolean; background: boolean } | null>(null);
+  const [panning, setPanning] = useState(false);
+  function onStagePointerDown(e: RPointerEvent<HTMLDivElement>) {
+    const stage = stageRef.current!;
+    const background = e.target === stage;
+    if (!(e.button === 1 || (e.button === 0 && (spaceRef.current || background)))) return;
+    pan.current = { x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop, moved: false, background };
+    stage.setPointerCapture(e.pointerId);
+    setPanning(true);
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  function onStagePointerMove(e: RPointerEvent<HTMLDivElement>) {
+    const p = pan.current;
+    if (!p) return;
+    const stage = stageRef.current!;
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 3) p.moved = true;
+    stage.scrollLeft = p.left - (e.clientX - p.x);
+    stage.scrollTop = p.top - (e.clientY - p.y);
+    e.stopPropagation();
+  }
+  function onStagePointerUp(e: RPointerEvent<HTMLDivElement>) {
+    const p = pan.current;
+    if (!p) return;
+    pan.current = null;
+    setPanning(false);
+    // A click (not a drag) on the empty area around the card clears the selection.
+    if (!p.moved && p.background && e.button === 0) onSelect(null);
+    e.stopPropagation();
+  }
+
+  // Drawn sharper when zoomed in (up to 2.5× the design resolution), in half steps so zooming doesn't redraw at every tick.
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const sharpness = Math.max(1, Math.min(2.5, Math.ceil(shown * dpr * 2) / 2));
 
   // Render the card whenever anything changes; the latest request wins.
   const token = useRef(0);
   useEffect(() => {
     const my = ++token.current;
     const off = document.createElement('canvas');
-    renderCard(off, { game, set, card, face, bleed: true, mode: 'preview', templateId }, assets).then((res) => {
+    renderCard(off, { game, set, card, face, bleed: true, mode: 'preview', templateId, dpi: game.def.card.dpi * sharpness }, assets).then((res) => {
       if (my !== token.current || !canvasRef.current) return;
       const c = canvasRef.current;
       c.width = off.width;
@@ -104,7 +241,7 @@ export function TemplateCanvas(props: Props) {
       onWarnings?.(res.warnings);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, set, card, face, templateId, assets, version]);
+  }, [game, set, card, face, templateId, assets, version, sharpness]);
 
   const guidesX = [0, size.bleed, size.bleed + size.safe, size.width / 2, size.width - size.bleed - size.safe, size.width - size.bleed, size.width];
   const guidesY = [0, size.bleed, size.bleed + size.safe, size.height / 2, size.height - size.bleed - size.safe, size.height - size.bleed, size.height];
@@ -261,9 +398,21 @@ export function TemplateCanvas(props: Props) {
     return ctm ? m / ctm.a : m;
   };
 
+  const pct = Math.round((zoom === 'fit' ? shown : zoom) * 100);
   return (
-    <div className={'editor-stage' + (zoom === 'fit' ? ' fit' : '')} ref={stageRef}>
-      <div className="editor-card" style={scaleStyle}>
+    <div className="editor-viewport">
+    <div
+      className={'editor-stage' + (zoom === 'fit' ? ' fit' : '') + (panning ? ' panning' : spaceHeld ? ' pan-ready' : '')}
+      ref={stageRef}
+      onPointerDownCapture={onStagePointerDown}
+      onPointerMoveCapture={onStagePointerMove}
+      onPointerUpCapture={onStagePointerUp}
+      onPointerCancelCapture={onStagePointerUp}
+      onPointerEnter={() => (hovering.current = true)}
+      onPointerLeave={() => (hovering.current = false)}
+      onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+    >
+      <div className="editor-card" style={scaleStyle} ref={cardRef}>
         <canvas ref={canvasRef} />
         <svg
           ref={svgRef}
@@ -304,5 +453,37 @@ export function TemplateCanvas(props: Props) {
         </svg>
       </div>
     </div>
+      <div className="zoom-bar" role="group" aria-label="Zoom">
+        <button onClick={() => zoomBy(1 / ZOOM_STEP)} disabled={zoom !== 'fit' && zoom <= MIN_ZOOM} title={keys('Zoom out (Ctrl+− or Ctrl+scroll)')} aria-label="Zoom out">
+          −
+        </button>
+        <select
+          value={zoom === 'fit' ? 'fit' : String(zoom)}
+          onChange={(e) => zoomTo(e.target.value === 'fit' ? 'fit' : Number(e.target.value))}
+          title="Zoom"
+          aria-label="Zoom level"
+        >
+          <option value="fit">{zoom === 'fit' ? `Fit (${pct}%)` : 'Fit'}</option>
+          {zoom !== 'fit' && !ZOOM_PRESETS.includes(zoom) && <option value={String(zoom)}>{pct}%</option>}
+          {ZOOM_PRESETS.map((z) => (
+            <option key={z} value={String(z)}>
+              {Math.round(z * 100)}%
+            </option>
+          ))}
+        </select>
+        <button onClick={() => zoomBy(ZOOM_STEP)} disabled={zoom !== 'fit' && zoom >= MAX_ZOOM} title={keys('Zoom in (Ctrl+= or Ctrl+scroll)')} aria-label="Zoom in">
+          +
+        </button>
+        <span className="zoom-hint muted small">{keys('Ctrl+scroll to zoom · Space+drag to move')}</span>
+      </div>
+    </div>
   );
+}
+
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 8;
+const ZOOM_STEP = 1.25;
+const ZOOM_PRESETS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+function clampZoom(z: number): number {
+  return Math.round(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z)) * 1000) / 1000;
 }

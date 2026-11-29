@@ -47,8 +47,18 @@ export type Placed =
   | { kind: 'text'; text: string; x: number; y: number; font: string; style: TextStyle; unknown?: boolean; letterSpacing: number }
   | { kind: 'icon'; name: string; x: number; y: number; w: number; h: number };
 
+/** Where a line's text sits: from the start of its first word to the end of its last, over the line's height. */
+export interface LineBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface LayoutResult {
   items: Placed[];
+  /** One per line that has text, top to bottom. */
+  lines: LineBox[];
   fontSize: number;
   overflow: boolean;
   lineCount: number;
@@ -251,8 +261,10 @@ export function layoutText(tokens: Token[], opts: LayoutOptions, measure: Measur
     }
   }
 
+  const placed = place(attempt.lines, size, opts, measure);
   return {
-    items: place(attempt.lines, size, opts, measure),
+    items: placed.items,
+    lines: placed.lines,
     fontSize: size,
     overflow: !attempt.ok,
     lineCount: attempt.lines.length,
@@ -420,9 +432,10 @@ function splitWord(a: Extract<Atom, { kind: 'word' }>, room: number, size: numbe
   return [{ kind: 'word', pieces: head }, pieces.length ? { kind: 'word', pieces } : null];
 }
 
-function place(lines: Line[], size: number, opts: LayoutOptions, m: Measurer): Placed[] {
+function place(lines: Line[], size: number, opts: LayoutOptions, m: Measurer): { items: Placed[]; lines: LineBox[] } {
   const lineH = size * (opts.lineHeight ?? 1.2);
   const items: Placed[] = [];
+  const boxes: LineBox[] = [];
   const ls = opts.letterSpacing ?? 0;
   for (const line of lines) {
     const widths = line.atoms.map((a) => atomWidth(a, size, opts, m));
@@ -439,12 +452,15 @@ function place(lines: Line[], size: number, opts: LayoutOptions, m: Measurer): P
     // Baseline sits so that capitals look centred in the line box.
     const baseline = line.top + lineH / 2 + size * 0.35;
     const mid = line.top + lineH / 2;
+    let start = Infinity;
+    let end = -Infinity;
     line.atoms.forEach((a, idx) => {
       if (a.kind === 'space') {
         x += widths[idx]! + extraPerSpace;
         return;
       }
       if (a.kind !== 'word') return;
+      start = Math.min(start, x);
       for (const p of a.pieces) {
         if (p.kind === 'icon') {
           const box = iconBox(p.name, size, opts);
@@ -454,7 +470,9 @@ function place(lines: Line[], size: number, opts: LayoutOptions, m: Measurer): P
         }
         x += pieceWidth(p, size, opts, m);
       }
+      end = Math.max(end, x);
     });
+    if (end > start) boxes.push({ x: start, y: line.top, w: end - start, h: lineH });
   }
-  return items;
+  return { items, lines: boxes };
 }

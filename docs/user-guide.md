@@ -117,13 +117,15 @@ Cells with a problem (not a number, not one of the choices, unknown template) ge
 
 Each card's `template` column picks a template. A template is a stack of **layers**:
 
-- **Text:** fixed text or fields, e.g. `{name}` or `ATK {attack}`. You can set the font, size, colour, alignment, outline, shadow and *shrink to fit*. Switch **Text area** to *shape* to draw a polygon that the text wraps inside.
+- **Text:** fixed text or fields, e.g. `{name}` or `ATK {attack}`. You can set the font, size, colour, alignment, outline, shadow and *shrink to fit*. **Background** puts a box behind the text that follows its length: around all the text, behind each line (like a highlighter), or over the whole text area. Set its colour (or none), padding on each side, rounded corners, and an outline on any sides you pick, e.g. only the bottom for an underline. Switch **Text area** to *shape* to draw a polygon that the text wraps inside.
 - **Image:** a file from `assets/`, e.g. `frames/{rarity}.png` or `art/{art}`, with cover, contain or stretch.
 - **Shape:** a rectangle, rounded rectangle, ellipse or polygon, filled with a colour or a gradient.
 
 **Stress test** (template toolbar) draws the template with made-up worst cases: every field at the longest value used in the game, each text field at its longest on its own, all optional fields empty, and every combination of the choices the template changes with (e.g. each element × each rarity). Cards whose text overflows or has to shrink below the print check's minimum get a red border. It also lists layers that no real card shows yet (their show-if rule is never true), so you know they have never been looked at. Nothing is saved.
 - **Icon row:** a list of icons (`{element}`), or one icon repeated (`[gem] × {cost}`).
 - **Group:** layers that move together, optionally clipped to a shape.
+
+**Zoom and move around:** Ctrl+scroll (⌘+scroll on a Mac, or pinch on a trackpad) zooms in on the point under the pointer. Ctrl+= and Ctrl+− zoom too, and Ctrl+0 goes back to Fit. The zoom bar in the corner of the card has − and + buttons and a list of sizes. When zoomed in, scroll to move up and down and Shift+scroll to move sideways, or hold Space and drag (or drag with the middle mouse button, or drag the empty area around the card) to move the card like a hand. In the Templates tab these keys zoom the card, not the whole page.
 
 On the card: click to select a layer, drag to move it, and drag the handles to resize. Shift keeps the axis or the aspect ratio. Alt turns off snapping to the guides. The arrow keys nudge (Shift moves 10 px). On polygons, drag the points, double-click an edge to add a point, and Alt+click a point to remove it.
 
@@ -263,6 +265,7 @@ A set can mix vertical and horizontal cards (for example locations or battlefiel
   - **Values:** a default value, and min/max for numbers.
   - **Roles:** mark one field as the card name and one as the quantity (copies).
   - **Computed fields:** e.g. `attack + health`.
+  - **Removing a field** (✕) also removes its column from `cards.csv` in every set when you save. If cards have values there, it asks first. A column in `cards.csv` that no field uses (for example after editing the file in Excel) shows a warning in the sidebar with a **Remove this column** button.
 - **Icons:** **Add icon files…** copies SVGs or PNGs into `assets/icons` and names each icon after its file. Aliases look like `f=fire, w=water`.
 - **Keywords:** the name, the pattern (`Shield {n:number}`), the reminder text (`(Prevent the next {n} damage.)`) and *when* to add it (always, first use only, never).
 - **Fonts:** **Add font files…** copies TTF, OTF or WOFF files and guesses the family, weight and italic. Use the family name in text layers.

@@ -8,10 +8,10 @@ import { demoWorkspaceFs } from '../model/demo';
 import { AssetStore } from '../render/assets';
 import { clearMeasureCache } from '../render/renderCard';
 import { CardsView } from './CardsView';
-import { IssueList } from './IssueList';
+import { IssueList, type ListedIssue } from './IssueList';
 import { gameKey, useProject, type Recovery } from './store';
 import { joinPath, type FileStore } from '../fs/types';
-import { setColumns } from '../model/cardOps';
+import { columnsHaveValues, setColumns, unusedColumns, unusedColumnsMessage, withoutColumns } from '../model/cardOps';
 import type { CardSet } from '../model/types';
 import { slug } from './download';
 import { NewGameDialog } from './game/NewGameDialog';
@@ -293,6 +293,38 @@ export function App() {
     setTab('cards');
   }
 
+  // The "unused columns" warnings follow the current fields and cards, not the files as they were opened,
+  // so removing a field or its column makes the warning go away at once.
+  const issues = useMemo((): ListedIssue[] => {
+    if (!workspace) return [];
+    const columnIssue = (i: { message: string }) => i.message.startsWith(unusedColumnsMessage([]).trim());
+    const live: ListedIssue[] = [];
+    for (const g of workspace.games)
+      for (const s of g.sets) {
+        const cols = unusedColumns(g.def.fields, setColumns(g, s));
+        if (!cols.length) continue;
+        live.push({
+          level: 'warning',
+          file: joinPath(s.path, 'cards.csv'),
+          message: unusedColumnsMessage(cols),
+          fix: fs?.writable
+            ? {
+                label: cols.length > 1 ? 'Remove these columns' : 'Remove this column',
+                run: () => {
+                  const filled = columnsHaveValues(s, cols);
+                  const what = cols.map((c) => `"${c}"`).join(', ');
+                  const msg = filled
+                    ? `Remove ${what} from ${s.def.name}?\n\n${filled} card${filled === 1 ? ' has a value' : 's have values'} there. They are removed when you save (the automatic backup keeps the old file).\n\nTo keep the values, add a field with the same id in Game settings instead.`
+                    : `Remove the empty column${cols.length > 1 ? 's' : ''} ${what} from ${s.def.name}?`;
+                  if (window.confirm(msg)) project.setSet(gameKey(g), withoutColumns(s, cols));
+                },
+              }
+            : undefined,
+        });
+      }
+    return [...workspace.issues.filter((i) => !columnIssue(i)), ...live];
+  }, [workspace, fs, project]);
+
   const game = workspace?.games[selection.game];
   const set = game?.sets[selection.set];
   const assets = game ? assetStores.get(gameKey(game)) : undefined;
@@ -517,7 +549,7 @@ export function App() {
                 + New game
               </button>
             )}
-            <IssueList issues={workspace.issues} />
+            <IssueList issues={issues} />
           </nav>
           <ResizeHandle panel="left" width={sidebarW} size={SIDEBAR} onWidth={setSidebarW} label="Sidebar width" />
           <div className="main">

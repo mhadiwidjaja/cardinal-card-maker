@@ -1036,6 +1036,104 @@ test('server folders: copy the demo into a folder, edit, save, reopen', async (b
 
 const E2E_DIR = path.dirname(fileURLToPath(import.meta.url));
 
+test('template editor: a text background that follows the text, with an outline on the bottom only', async (browser) => {
+  const { page, errors } = await newPage(browser, '?demo&tab=templates');
+  await page.locator('.tpl-list li', { hasText: /^Unit/ }).click();
+  await page.locator('.layer-list li', { hasText: 'statsText' }).click();
+  const canvas = page.locator('.editor-card canvas');
+  const pixels = () => canvas.evaluate((c) => c.toDataURL());
+  await page.waitForTimeout(300);
+  const before = await pixels();
+  await page.locator('.prop:has(> label:text-is("Background")) input[type=checkbox]').check();
+  await page.locator('.text-background').waitFor();
+  await page.locator('.text-background').getByRole('button', { name: 'each line' }).click();
+  await page.locator('.text-background .prop:has(> label:text-is("Outline")) input[type=checkbox]').check();
+  for (const side of ['top', 'right', 'left']) await page.locator('.text-background').getByRole('button', { name: side, exact: true }).click();
+  await page.locator('.json-entry summary').click();
+  const json = JSON.parse(await page.locator('.json-entry textarea').inputValue());
+  assert(json.background?.fit === 'lines', 'fit saved: ' + JSON.stringify(json.background));
+  assert(JSON.stringify(json.background?.border?.sides) === '["bottom"]', 'only the bottom outline: ' + JSON.stringify(json.background?.border));
+  await until(async () => (await pixels()) !== before, 'the background is drawn on the card');
+  assert(errors.length === 0, 'console errors: ' + errors.join('\n'));
+});
+
+test('template editor: Ctrl+scroll zooms the card around the pointer, Space+drag moves it, Ctrl+0 fits', async (browser) => {
+  const { page, errors } = await newPage(browser, '?demo&tab=templates');
+  await page.locator('.tpl-list li', { hasText: /^Unit/ }).click();
+  const card = page.locator('.editor-card');
+  const stage = page.locator('.editor-stage');
+  const w0 = (await card.boundingBox()).width;
+  const b0 = await card.boundingBox();
+  // A point a third of the way into the card stays under the pointer while zooming.
+  const at = { x: b0.x + b0.width / 3, y: b0.y + b0.height / 3 };
+  await page.mouse.move(at.x, at.y);
+  await page.keyboard.down('Control');
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -100);
+  await page.keyboard.up('Control');
+  await until(async () => (await card.boundingBox()).width > w0 * 1.5, 'the card got bigger');
+  const b1 = await card.boundingBox();
+  const fx = (at.x - b1.x) / b1.width;
+  const fy = (at.y - b1.y) / b1.height;
+  assert(Math.abs(fx - 1 / 3) < 0.03 && Math.abs(fy - 1 / 3) < 0.03, `the point under the pointer stays put (${fx.toFixed(3)}, ${fy.toFixed(3)})`);
+  assert((await page.evaluate(() => window.visualViewport?.scale ?? 1)) === 1, 'the page itself did not zoom');
+  assert(/%$/.test(await page.locator('.zoom-bar select option:checked').innerText()), 'the zoom bar shows a percentage');
+  const s0 = await stage.evaluate((s) => [s.scrollLeft, s.scrollTop]);
+  await page.mouse.move(at.x, at.y);
+  await page.keyboard.down('Space');
+  await page.mouse.down();
+  await page.mouse.move(at.x + 120, at.y + 90, { steps: 6 });
+  await page.mouse.up();
+  await page.keyboard.up('Space');
+  const s1 = await stage.evaluate((s) => [s.scrollLeft, s.scrollTop]);
+  assert(s1[0] < s0[0] - 60 && s1[1] < s0[1] - 40, `Space+drag scrolls the stage (${s0} → ${s1})`);
+  assert((await page.locator('.g-box.sel').count()) === 0, 'panning did not select a layer');
+  await page.keyboard.press('Control+0');
+  await until(async () => Math.abs((await card.boundingBox()).width - w0) < 2, 'Ctrl+0 goes back to Fit');
+  await page.keyboard.press('Control+=');
+  await until(async () => (await card.boundingBox()).width > w0 * 1.2, 'Ctrl+= zooms in');
+  assert(errors.length === 0, 'console errors: ' + errors.join('\n'));
+});
+
+test('game settings: removing a field removes its column from cards.csv', async (browser) => {
+  const { page, errors } = await newPage(browser, '?opfs&fresh&tab=game');
+  await page.locator('.field-row', { has: page.locator('.fid', { hasText: /^flavor$/ }) }).getByRole('button', { name: '✕' }).click();
+  await until(async () => (await page.locator('.field-row .fid', { hasText: /^flavor$/ }).count()) === 0, 'field removed');
+  await page.getByRole('button', { name: /Save \(\d+\)/ }).click();
+  await page.getByRole('button', { name: 'Saved' }).waitFor();
+  const csv = await readOpfs(page, 'games/demo-game/sets/core/cards.csv');
+  const header = csv.split(/\r?\n/)[0].split(',');
+  assert(!header.includes('flavor') && header.includes('rules'), 'flavor column gone: ' + header.join(','));
+  assert((await page.locator('.sidebar .issues li', { hasText: 'Columns not defined' }).count()) === 0, 'no leftover-column warning');
+  assert(errors.length === 0, 'console errors: ' + errors.join('\n'));
+});
+
+test('sidebar: a leftover column in cards.csv can be removed from its warning', async (browser) => {
+  const { page, errors } = await newPage(browser, '?opfs&fresh');
+  await page.locator('.game button.set').first().waitFor();
+  await page.evaluate(async () => {
+    let dir = await navigator.storage.getDirectory();
+    for (const part of ['games', 'demo-game', 'sets', 'core']) dir = await dir.getDirectoryHandle(part);
+    const file = await dir.getFileHandle('cards.csv');
+    const lines = (await (await file.getFile()).text()).split(/\r?\n/);
+    // Added as the second column, so cells that span several lines (rules text) are left alone.
+    const out = lines.map((l, i) => (i === 0 ? l.replace(/^id,/, 'id,oldNotes,') : l.replace(/^(c\d+),/, '$1,x,')));
+    const w = await file.createWritable();
+    await w.write(out.join('\n'));
+    await w.close();
+  });
+  await page.locator('.ws-button').click();
+  await page.getByRole('menuitem', { name: 'Reload from disk' }).click();
+  const issue = page.locator('.sidebar .issues li', { hasText: 'oldNotes' });
+  await issue.waitFor();
+  await issue.getByRole('button', { name: 'Remove this column' }).click();
+  await until(async () => (await issue.count()) === 0, 'the warning goes away at once');
+  await page.getByRole('button', { name: /Save \(\d+\)/ }).click();
+  await page.getByRole('button', { name: 'Saved' }).waitFor();
+  const csv = await readOpfs(page, 'games/demo-game/sets/core/cards.csv');
+  assert(!csv.includes('oldNotes') && !/^c\d+,x,/m.test(csv), 'column and values gone from cards.csv:\n' + csv.slice(0, 300));
+  assert(errors.length === 0, 'console errors: ' + errors.join('\n'));
+});
+
 test('golden images: every demo card face matches its reference picture', async (browser) => {
   const browserName = ['firefox', 'webkit'].includes(process.env.CM_BROWSER) ? process.env.CM_BROWSER : 'edge';
   const goldenDir = path.join(E2E_DIR, 'golden', browserName);

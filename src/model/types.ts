@@ -93,6 +93,21 @@ export interface Shadow {
   dy?: number;
 }
 
+export type Side = 'top' | 'right' | 'bottom' | 'left';
+
+/** A shape drawn behind a text layer that follows the text, e.g. a label or a highlighter. */
+export interface TextBackground {
+  /** Fill colour (may contain {expressions}); "none" for an outline only. */
+  color?: string;
+  /** "text": one box around all the text; "lines": one box per line; "box": the whole text area. Default "text". */
+  fit?: 'text' | 'lines' | 'box';
+  /** Space between the text and the edge of the box: one number, or [top, right, bottom, left]. */
+  padding?: number | [number, number, number, number];
+  radius?: number;
+  /** An outline on some or all sides (default all). */
+  border?: { color: string; width: number; sides?: Side[] };
+}
+
 export interface FontRef {
   family: string;
   size: number;
@@ -153,6 +168,7 @@ export interface TextLayer extends LayerBase {
   letterSpacing?: number;
   stroke?: Stroke;
   shadow?: Shadow;
+  background?: TextBackground;
   iconScale?: number;
   transform?: 'uppercase' | 'lowercase';
   reminders?: 'auto' | 'all' | 'none';

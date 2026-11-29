@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { compile, splitInterpolation } from '../../expr/expr';
-import type { Game, Layer, LayerPatch, Paint, Pt, Rect } from '../../model/types';
+import type { Game, Layer, LayerPatch, Paint, Pt, Rect, Side, TextBackground } from '../../model/types';
+import { backgroundPadding } from '../../render/renderCard';
 
 type SetProp = (path: string[], value: unknown) => void;
 
@@ -96,6 +97,21 @@ export function LayerProps({ game, layer, own, inherited, onProp, onReplaceOwn, 
               )}
             </OptionalGroup>,
           )}
+          {row(
+            'Background',
+            'background',
+            <OptionalGroup
+              on={!!layer.background}
+              onToggle={(on) => {
+                const size = layer.font?.size ?? 24;
+                const pad = Math.round(size * 0.25);
+                onProp(['background'], on ? { color: '#ffffff', fit: 'text', padding: [pad, pad * 2, pad, pad * 2], radius: Math.round(size * 0.3) } : undefined);
+              }}
+            >
+              {!layer.background && <span className="muted small">a box behind the text that follows its length</span>}
+            </OptionalGroup>,
+          )}
+          {layer.background && <TextBackgroundIn value={layer.background} onProp={(path, v) => onProp(['background', ...path], v)} />}
           {row(
             'Case',
             'transform',
@@ -319,17 +335,91 @@ function TemplateTextIn({ value, onChange, fields, placeholder }: { value: strin
   );
 }
 
-function Seg({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
+function Seg({ value, options, onChange, labels }: { value: string; options: string[]; onChange: (v: string) => void; labels?: Record<string, string> }) {
   return (
     <span className="seg">
       {options.map((o) => (
         <button key={o} className={o === value ? 'active' : ''} onClick={() => onChange(o)}>
-          {o}
+          {labels?.[o] ?? o}
         </button>
       ))}
     </span>
   );
 }
+
+const SIDES: Side[] = ['top', 'right', 'bottom', 'left'];
+
+/** The settings of a text layer's background box: shape, fill, padding, corners and an outline on chosen sides. */
+function TextBackgroundIn({ value, onProp }: { value: TextBackground; onProp: SetProp }) {
+  const pad = backgroundPadding(value.padding);
+  const setPad = (i: number, n: number) => onProp(['padding'], pad.map((v, j) => (j === i ? n : v)));
+  const border = value.border;
+  const sides = border?.sides ?? SIDES;
+  const toggleSide = (s: Side) => {
+    const next = sides.includes(s) ? sides.filter((x) => x !== s) : SIDES.filter((x) => x === s || sides.includes(x));
+    onProp(['border', 'sides'], next.length === 4 ? undefined : next);
+  };
+  const sub = (label: string, control: ReactNode) => (
+    <div className="prop sub">
+      <label>{label}</label>
+      <div className="ctl">{control}</div>
+    </div>
+  );
+  return (
+    <div className="text-background">
+      {sub(
+        'Shape',
+        <Seg
+          value={value.fit ?? 'text'}
+          options={['text', 'lines', 'box']}
+          labels={{ text: 'around text', lines: 'each line', box: 'whole area' }}
+          onChange={(v) => onProp(['fit'], v === 'text' ? undefined : v)}
+        />,
+      )}
+      {sub(
+        'Fill',
+        <OptionalGroup on={value.color !== undefined && value.color !== 'none'} onToggle={(on) => onProp(['color'], on ? '#ffffff' : 'none')}>
+          {value.color !== undefined && value.color !== 'none' && <ColorIn value={value.color} onChange={(v) => onProp(['color'], v)} />}
+        </OptionalGroup>,
+      )}
+      {sub(
+        'Padding',
+        <span className="inline pad-in">
+          {SIDES.map((s, i) => (
+            <label key={s} className="inline" title={`Space on the ${s}`}>
+              {SIDE_ARROW[s]} <NumIn value={pad[i]!} onChange={(n) => setPad(i, n)} />
+            </label>
+          ))}
+        </span>,
+      )}
+      {sub('Corners', <NumIn value={value.radius ?? 0} onChange={(v) => onProp(['radius'], v || undefined)} />)}
+      {sub(
+        'Outline',
+        <OptionalGroup on={!!border} onToggle={(on) => onProp(['border'], on ? { color: '#000000', width: 3 } : undefined)}>
+          {border && (
+            <>
+              <ColorIn value={border.color} onChange={(v) => onProp(['border', 'color'], v)} />
+              <NumIn value={border.width} onChange={(v) => onProp(['border', 'width'], v)} />
+            </>
+          )}
+        </OptionalGroup>,
+      )}
+      {border &&
+        sub(
+          'Sides',
+          <span className="seg" role="group" aria-label="Outline sides">
+            {SIDES.map((s) => (
+              <button key={s} className={sides.includes(s) ? 'active' : ''} aria-pressed={sides.includes(s)} onClick={() => toggleSide(s)} title={`Outline on the ${s}`}>
+                {s}
+              </button>
+            ))}
+          </span>,
+        )}
+    </div>
+  );
+}
+
+const SIDE_ARROW: Record<Side, string> = { top: '↑', right: '→', bottom: '↓', left: '←' };
 
 const HEX = /^#[0-9a-f]{6}$/i;
 export function ColorIn({ value, onChange }: { value: string; onChange: (v: string) => void }) {

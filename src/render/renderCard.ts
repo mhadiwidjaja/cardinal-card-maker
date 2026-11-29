@@ -18,6 +18,8 @@ import type {
   Pt,
   Rect,
   ShapeLayer,
+  Side,
+  TextBackground,
   TextLayer,
 } from '../model/types';
 import type { AssetStore, LoadedImage } from './assets';
@@ -125,11 +127,19 @@ export function templateFor(game: Game, card: Card): string | null {
 type Prepared =
   | { kind: 'shape'; layer: ShapeLayer; fill?: string | CanvasGradientSpec; stroke?: { color: string; width: number } }
   | { kind: 'image'; layer: ImageLayer; image: LoadedImage | null; src: string; frame: { field: string; zoom: number; fx: number; fy: number } | null }
-  | { kind: 'text'; layer: TextLayer; layout: LayoutResult; color: string; icons: Map<string, LoadedImage | null>; strokeColor?: string; shadowColor?: string; region: Region; ink: Rect | null }
+  | { kind: 'text'; layer: TextLayer; layout: LayoutResult; color: string; icons: Map<string, LoadedImage | null>; strokeColor?: string; shadowColor?: string; region: Region; ink: Rect | null; background: TextBackdrop | null }
   | { kind: 'icons'; layer: IconsLayer; images: (LoadedImage | null)[]; names: string[] }
   | { kind: 'group'; layer: GroupLayer; children: Prepared[] };
 
 type CanvasGradientSpec = Exclude<Paint, string>;
+
+/** A text layer's background, resolved for one card: the boxes to draw and their colours. */
+interface TextBackdrop {
+  rects: Rect[];
+  color: string | null;
+  radius: number;
+  border: { color: string; width: number; sides: Side[] } | null;
+}
 
 interface Env {
   game: Game;
@@ -241,7 +251,7 @@ async function prepareLayer(layer: Layer, env: Env): Promise<Prepared | null> {
         color: interpolate(layer.color ?? '#000000', env.resolve),
         strokeColor: layer.stroke ? interpolate(layer.stroke.color, env.resolve) : undefined,
         shadowColor: layer.shadow ? interpolate(layer.shadow.color, env.resolve) : undefined,
-        ink: textInk(layout, env.measure),
+        ...withBackdrop(textInk(layout, env.measure), layer.background, layout, region, env),
       };
     }
     case 'icons': {
@@ -432,6 +442,92 @@ function placement(p: Extract<Prepared, { kind: 'image' }>): { x: number; y: num
   return { x: x + (w - dw) * fx, y: y + (h - dh) * fy, w: dw, h: dh };
 }
 
+const ALL_SIDES: Side[] = ['top', 'right', 'bottom', 'left'];
+const visible = (c: string | undefined): c is string => !!c && c.trim() !== '' && c !== 'none' && c !== 'transparent';
+
+export function backgroundPadding(p: TextBackground['padding']): [number, number, number, number] {
+  if (Array.isArray(p)) return [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0, p[3] ?? 0];
+  const n = typeof p === 'number' && Number.isFinite(p) ? p : 0;
+  return [n, n, n, n];
+}
+
+/** The boxes of a text background: around all the text, around each line, or the whole text area; padding added on each side. */
+export function backgroundRects(bg: TextBackground, lines: LayoutResult['lines'], region: Region): Rect[] {
+  const [t, r, b, l] = backgroundPadding(bg.padding);
+  const pad = ([x, y, w, h]: Rect): Rect => [x - l, y - t, w + l + r, h + t + b];
+  const fit = bg.fit ?? 'text';
+  if (fit === 'box') return [pad(region.kind === 'rect' ? [region.x, region.y, region.w, region.h] : polyBounds(region.points))];
+  if (!lines.length) return [];
+  if (fit === 'lines') return lines.map((ln) => pad([ln.x, ln.y, ln.w, ln.h]));
+  const x0 = Math.min(...lines.map((ln) => ln.x));
+  const y0 = Math.min(...lines.map((ln) => ln.y));
+  const x1 = Math.max(...lines.map((ln) => ln.x + ln.w));
+  const y1 = Math.max(...lines.map((ln) => ln.y + ln.h));
+  return [pad([x0, y0, x1 - x0, y1 - y0])];
+}
+
+function withBackdrop(ink: Rect | null, bg: TextBackground | undefined, layout: LayoutResult, region: Region, env: Env): { ink: Rect | null; background: TextBackdrop | null } {
+  if (!bg) return { ink, background: null };
+  const color = bg.color === undefined ? null : interpolate(bg.color, env.resolve);
+  const bc = bg.border ? interpolate(bg.border.color, env.resolve) : '';
+  const border = bg.border && bg.border.width > 0 && visible(bc) ? { color: bc, width: bg.border.width, sides: bg.border.sides ?? ALL_SIDES } : null;
+  const rects = backgroundRects(bg, layout.lines, region);
+  if (!rects.length || (!visible(color ?? undefined) && !(border && border.sides.length))) return { ink, background: null };
+  // The background is ink too, for the print check's safe-zone test.
+  const all = ink ? [ink, ...rects] : rects;
+  const x0 = Math.min(...all.map((r) => r[0]));
+  const y0 = Math.min(...all.map((r) => r[1]));
+  const x1 = Math.max(...all.map((r) => r[0] + r[2]));
+  const y1 = Math.max(...all.map((r) => r[1] + r[3]));
+  return { ink: [x0, y0, x1 - x0, y1 - y0], background: { rects, color: visible(color ?? undefined) ? color : null, radius: Math.max(0, bg.radius ?? 0), border } };
+}
+
+function drawBackdrop(ctx: Ctx, bd: TextBackdrop) {
+  const round = (r: Rect) => Math.min(bd.radius, Math.abs(r[2]) / 2, Math.abs(r[3]) / 2);
+  if (bd.color) {
+    // One path for all boxes, so where line boxes overlap a see-through colour isn't drawn twice.
+    ctx.beginPath();
+    for (const r of bd.rects) {
+      if (bd.radius > 0) ctx.roundRect(r[0], r[1], r[2], r[3], round(r));
+      else ctx.rect(r[0], r[1], r[2], r[3]);
+    }
+    ctx.fillStyle = bd.color;
+    ctx.fill();
+  }
+  const b = bd.border;
+  if (!b || !b.sides.length) return;
+  ctx.strokeStyle = b.color;
+  ctx.lineWidth = b.width;
+  const half = b.width / 2;
+  for (const [x, y, w, h] of bd.rects) {
+    // The outline sits inside the box, like a CSS border, so padding stays where it was set.
+    if (b.sides.length === 4) {
+      ctx.beginPath();
+      const ir: Rect = [x + half, y + half, w - b.width, h - b.width];
+      if (bd.radius > 0) ctx.roundRect(ir[0], ir[1], ir[2], ir[3], Math.max(0, round([x, y, w, h]) - half));
+      else ctx.rect(ir[0], ir[1], ir[2], ir[3]);
+      ctx.lineJoin = 'miter';
+      ctx.stroke();
+      continue;
+    }
+    // Some sides only: straight lines along the edges, cut to the rounded corners.
+    ctx.save();
+    if (bd.radius > 0) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, round([x, y, w, h]));
+      ctx.clip();
+    }
+    ctx.beginPath();
+    ctx.lineCap = 'butt';
+    if (b.sides.includes('top')) (ctx.moveTo(x, y + half), ctx.lineTo(x + w, y + half));
+    if (b.sides.includes('bottom')) (ctx.moveTo(x, y + h - half), ctx.lineTo(x + w, y + h - half));
+    if (b.sides.includes('left')) (ctx.moveTo(x + half, y), ctx.lineTo(x + half, y + h));
+    if (b.sides.includes('right')) (ctx.moveTo(x + w - half, y), ctx.lineTo(x + w - half, y + h));
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function textInk(layout: LayoutResult, m: Measurer): Rect | null {
   let x0 = Infinity;
   let y0 = Infinity;
@@ -512,6 +608,11 @@ function drawText(ctx: Ctx, p: Extract<Prepared, { kind: 'text' }>, env: Env) {
       ctx.shadowOffsetY = l.shadow.dy ?? 0;
     }
   };
+  if (p.background) {
+    ctx.save();
+    drawBackdrop(ctx, p.background);
+    ctx.restore();
+  }
   // Canvas shadow offsets are in device pixels; scale them with the transform.
   const scale = ctx.getTransform().a;
   for (const it of p.layout.items) {

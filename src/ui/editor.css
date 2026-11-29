@@ -37,14 +37,24 @@ input.num { width: 64px; }
 .tpl-footer { border-top: 1px solid var(--border); font-size: 12px; }
 .tpl-toolbar label, .tpl-footer label { display: flex; align-items: center; gap: 4px; font-size: 12px; }
 .warn-inline { color: var(--warning); cursor: help; }
+.editor-viewport { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .editor-stage {
-  flex: 1; min-height: 0; overflow: auto; padding: 20px; display: flex; justify-content: center; align-items: flex-start;
+  flex: 1; min-height: 0; overflow: auto; padding: 20px 20px 56px; display: flex;
   background: repeating-conic-gradient(var(--bg) 0 25%, var(--panel) 0 50%) 0 0 / 20px 20px;
 }
-.editor-card { position: relative; line-height: 0; flex-shrink: 0; }
+/* margin: auto centres the card but, unlike justify-content, still lets every edge scroll into view when it is larger than the stage. */
+.editor-card { position: relative; line-height: 0; flex-shrink: 0; margin: auto; }
 .editor-card canvas { width: 100%; height: auto; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3); }
-.editor-stage.fit { align-items: center; }
 .editor-stage.fit { container-type: size; }
+.editor-stage.pan-ready, .editor-stage.pan-ready .editor-overlay, .editor-stage.pan-ready .editor-overlay * { cursor: grab !important; }
+.editor-stage.panning, .editor-stage.panning .editor-overlay, .editor-stage.panning .editor-overlay * { cursor: grabbing !important; user-select: none; }
+.zoom-bar {
+  position: absolute; right: 16px; bottom: 12px; display: flex; align-items: center; gap: 4px; padding: 4px 6px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+.zoom-bar button { min-width: 28px; padding: 2px 6px; font-weight: 700; }
+.zoom-bar .zoom-hint { margin-left: 4px; }
+@media (max-width: 900px) { .zoom-bar .zoom-hint { display: none; } }
 .editor-stage.fit .editor-card { width: min(100cqw, calc(100cqh * var(--ar, 0.734))) !important; max-width: none !important; }
 .editor-stage.fit .editor-card canvas { width: 100%; height: auto; }
 .editor-overlay { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: default; }
@@ -92,6 +102,10 @@ input.num { width: 64px; }
 .expr .insert { align-self: flex-start; font-size: 11px; }
 .font-in { display: flex; flex-direction: column; gap: 3px; }
 .rect-in input.num { width: 56px; }
+.text-background { margin: 0 10px 4px 24px; border-left: 2px solid var(--border); }
+.text-background .prop.sub { grid-template-columns: 58px 1fr; padding-left: 8px; }
+.pad-in { flex-wrap: wrap; gap: 2px 6px; }
+.pad-in input.num { width: 48px; }
 .gradient { display: flex; flex-direction: column; gap: 3px; }
 .json-entry { margin: 10px; font-size: 12px; }
 .json-entry textarea { margin: 4px 0; }

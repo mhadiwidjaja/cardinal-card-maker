@@ -1,6 +1,7 @@
 import Papa from 'papaparse';
 import { run, toBool, toNumber } from '../expr/expr';
 import { cardResolver } from './cardContext';
+import { framingColumn, isFramingColumn } from './framing';
 import type { Card, CardSet, Field, Game } from './types';
 
 export function cardProblems(game: Game, card: Card): Map<string, string> {
@@ -69,6 +70,37 @@ export function setColumns(game: Game, set: CardSet): string[] {
   const cols = ['id', ...game.def.fields.filter((f) => !f.computed).map((f) => f.id)];
   for (const c of set.columns) if (c && !cols.includes(c)) cols.push(c);
   return cols;
+}
+
+/** Columns in a set that no field in game.json uses. An image field's framing column (`art.frame`) counts as used. */
+export function unusedColumns(fields: Field[], columns: string[]): string[] {
+  const ids = new Set(fields.map((f) => f.id));
+  return columns.filter((c) => c !== '' && c !== 'id' && !ids.has(c) && !isFramingColumn(c, fields));
+}
+
+export function unusedColumnsMessage(columns: string[]): string {
+  return `Columns not defined in game.json (kept, but not used): ${columns.join(', ')}`;
+}
+
+/** The columns a field owns in cards.csv: its own, and for an image field also its framing column. */
+export function fieldColumns(field: Field): string[] {
+  return field.type === 'image' ? [field.id, framingColumn(field.id)] : [field.id];
+}
+
+/** Whether any card in the set has a value in one of these columns. */
+export function columnsHaveValues(set: CardSet, columns: string[]): number {
+  return set.cards.filter((c) => columns.some((k) => (c.values[k] ?? '').trim() !== '')).length;
+}
+
+/** The set without these columns: gone from the header and from every card. */
+export function withoutColumns(set: CardSet, columns: string[]): CardSet {
+  const drop = new Set(columns);
+  if (!set.columns.some((c) => drop.has(c)) && !set.cards.some((c) => Object.keys(c.values).some((k) => drop.has(k)))) return set;
+  return {
+    ...set,
+    columns: set.columns.filter((c) => !drop.has(c)),
+    cards: set.cards.map((c) => ({ ...c, values: Object.fromEntries(Object.entries(c.values).filter(([k]) => !drop.has(k))) })),
+  };
 }
 
 export function withCards(set: CardSet, cards: Card[], game?: Game): CardSet {

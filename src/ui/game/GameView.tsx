@@ -2,6 +2,7 @@ import { playtestConfig, type PlaytestConfig } from '../../playtest/table';
 import { useEffect, useState, type ReactNode } from 'react';
 import { compile } from '../../expr/expr';
 import { joinPath, type FileStore } from '../../fs/types';
+import { columnsHaveValues, fieldColumns, withoutColumns } from '../../model/cardOps';
 import { CARD_PRESETS, scaleTemplate } from '../../model/gameOps';
 import type { Field, FieldType, FontDef, GameDef, IconDef, Keyword, Game } from '../../model/types';
 import type { AssetStore } from '../../render/assets';
@@ -83,6 +84,23 @@ export function GameView({ game, fs, assets, project, onAssetsChanged, active = 
       }
     }
     update((d) => ({ ...d, card: { ...d.card, ...patch } }));
+  };
+  // Removing a field also removes its column from every set's cards.csv, so no stale column is left behind.
+  const removeField = (id: string) => {
+    const field = def.fields.find((f) => f.id === id);
+    if (!field) return;
+    const cols = fieldColumns(field);
+    const filled = game.sets.reduce((n, s) => n + columnsHaveValues(s, cols), 0);
+    const where = game.sets.length > 1 ? 'the cards.csv of every set' : 'cards.csv';
+    const msg = filled
+      ? `Remove the field "${id}"?\n\n${filled} card${filled === 1 ? ' has a value' : 's have values'} in this column. The column and its values are removed from ${where} when you save (the automatic backup keeps the old file).`
+      : `Remove the field "${id}"? Its column is removed from ${where} too.`;
+    if (!window.confirm(msg)) return;
+    update((d) => ({ ...d, fields: d.fields.filter((f) => f.id !== id) }));
+    for (const s of game.sets) {
+      const next = withoutColumns(s, cols);
+      if (next !== s) project.setSet(key, next);
+    }
   };
   const preset = CARD_PRESETS.find((p) => p.w === c.widthMm && p.h === c.heightMm);
 
@@ -170,7 +188,7 @@ export function GameView({ game, fs, assets, project, onAssetsChanged, active = 
         </Section>
 
         <Section title="Fields" hint="The columns every card has. Templates use them as {field}.">
-          <FieldsEditor def={def} update={update} />
+          <FieldsEditor def={def} update={update} onRemove={removeField} />
         </Section>
 
         <Section title="Colour check" hint="Values told apart by colour (elements, factions) should still look different to colour-blind players.">
@@ -406,7 +424,7 @@ export function GameView({ game, fs, assets, project, onAssetsChanged, active = 
   );
 }
 
-function FieldsEditor({ def, update }: { def: GameDef; update: (fn: (d: GameDef) => GameDef) => void }) {
+function FieldsEditor({ def, update, onRemove }: { def: GameDef; update: (fn: (d: GameDef) => GameDef) => void; onRemove: (id: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const setField = (i: number, patch: Partial<Field>) =>
     update((d) => ({
@@ -464,9 +482,7 @@ function FieldsEditor({ def, update }: { def: GameDef; update: (fn: (d: GameDef)
                 ↓
               </button>
               <button
-                onClick={() => {
-                  if (window.confirm(`Remove the field "${f.id}"? Values already in cards.csv are kept as an extra column.`)) update((d) => ({ ...d, fields: d.fields.filter((_, j) => j !== i) }));
-                }}
+                onClick={() => onRemove(f.id)}
                 title="Remove field"
               >
                 ✕

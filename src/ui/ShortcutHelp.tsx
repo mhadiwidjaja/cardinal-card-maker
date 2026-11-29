@@ -32,6 +32,9 @@ const GROUPS: { title: string; keys: [string, string][] }[] = [
     keys: [
       ['Arrows', 'Nudge the selected layer (Shift: 10 px)'],
       ['Delete', 'Delete the selected layer'],
+      ['Ctrl+scroll, Ctrl+= / Ctrl+−', 'Zoom the card in and out (at the pointer)'],
+      ['Ctrl+0', 'Fit the card in the window'],
+      ['Space+drag, middle-drag', 'Move around the zoomed card'],
     ],
   },
   {

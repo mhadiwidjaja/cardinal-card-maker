@@ -397,13 +397,6 @@ export function TemplatesView({ game, assets, assetVersion, project, active }: P
               ))}
             </select>
           </label>
-          <select value={String(zoom)} onChange={(e) => setZoom(e.target.value === 'fit' ? 'fit' : Number(e.target.value))}>
-            <option value="fit">Fit</option>
-            <option value="0.5">50%</option>
-            <option value="0.75">75%</option>
-            <option value="1">100%</option>
-            <option value="1.5">150%</option>
-          </select>
           <span className="spacer" />
           <div className="toolbar-group">
             <button onClick={() => undoRedo('undo')} disabled={undo.current.length === 0} title={keys('Undo (Ctrl+Z)')} aria-label="Undo">
@@ -437,6 +430,8 @@ export function TemplatesView({ game, assets, assetVersion, project, active }: P
             layers={layers}
             selected={selected}
             zoom={zoom}
+            onZoom={setZoom}
+            active={active}
             onSelect={setSelected}
             onGeometry={onGeometry}
             onWarnings={setWarnings}

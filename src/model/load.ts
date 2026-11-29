@@ -1,10 +1,9 @@
 import { FileNotFoundError, joinPath, type FileStore } from '../fs/types';
-import { valueProblem } from './cardOps';
+import { unusedColumns, unusedColumnsMessage, valueProblem } from './cardOps';
 import { parseCsv } from './csv';
 import { migrate, type FileKind } from './migrations';
 import type { Card, CardSet, Field, Game, Issue, TemplateDef, Workspace } from './types';
 import { validateGame, validateSet, validateTemplate, validateWorkspace } from './validate';
-import { isFramingColumn } from './framing';
 
 /**
  * Loads a whole workspace. Two layouts are accepted:
@@ -140,10 +139,8 @@ async function loadSet(
     ? table.rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [rename.get(k) ?? k, v])))
     : table.rows;
 
-  const fieldIds = new Set(fields.map((f) => f.id));
-  // Framing columns (`art.frame`) belong to their image field, so they are not "extra".
-  const extra = columns.filter((c) => c !== '' && c !== 'id' && !fieldIds.has(c) && !isFramingColumn(c, fields));
-  if (extra.length) warn(`Columns not defined in game.json (kept, but not used): ${extra.join(', ')}`);
+  const extra = unusedColumns(fields, columns);
+  if (extra.length) warn(unusedColumnsMessage(extra));
 
   const usable = Object.values(templates).filter((t) => !t.abstract);
   const ids = new Set<string>();

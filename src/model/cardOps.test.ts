@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { blankCard, cardProblems, filterCards, fromTsv, importRows, newCardId, sortIndices, toTsv } from './cardOps';
+import { blankCard, cardProblems, columnsHaveValues, fieldColumns, filterCards, fromTsv, importRows, newCardId, sortIndices, toTsv, unusedColumns, withoutColumns } from './cardOps';
+import type { CardSet, Field } from './types';
 import { demoWorkspaceFs } from './demo';
 import { loadWorkspace } from './load';
 
@@ -119,5 +120,40 @@ describe('clipboard', () => {
 
   it('reads a single cell as is', () => {
     expect(fromTsv('hello "world"')).toEqual([['hello "world"']]);
+  });
+});
+
+describe('unused columns', () => {
+  const fields: Field[] = [
+    { id: 'name', type: 'text' },
+    { id: 'art', type: 'image' },
+  ];
+  const set: CardSet = {
+    id: 's',
+    path: 'sets/s',
+    def: { formatVersion: 1, name: 'S' },
+    columns: ['id', 'name', 'art', 'art.frame', 'old'],
+    cards: [
+      { id: 'a', row: 2, values: { id: 'a', name: 'A', art: '', 'art.frame': '', old: 'x' } },
+      { id: 'b', row: 3, values: { id: 'b', name: 'B', art: 'b.png', 'art.frame': '1.2,0.5,0.5', old: '' } },
+    ],
+  };
+  it('finds columns no field uses, but not an image field’s framing column', () => {
+    expect(unusedColumns(fields, set.columns)).toEqual(['old']);
+  });
+  it('counts the cards with a value in some columns', () => {
+    expect(columnsHaveValues(set, ['old'])).toBe(1);
+    expect(columnsHaveValues(set, fieldColumns(fields[1]!))).toBe(1);
+  });
+  it('removes a column from the header and every card', () => {
+    const out = withoutColumns(set, fieldColumns(fields[1]!));
+    expect(out.columns).toEqual(['id', 'name', 'old']);
+    expect(out.cards.map((c) => Object.keys(c.values))).toEqual([
+      ['id', 'name', 'old'],
+      ['id', 'name', 'old'],
+    ]);
+  });
+  it('returns the same set when there is nothing to remove', () => {
+    expect(withoutColumns(set, ['nope'])).toBe(set);
   });
 });
