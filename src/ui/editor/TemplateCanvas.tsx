@@ -44,6 +44,9 @@ interface Props {
 interface Item {
   layer: Layer;
   geo: Geo;
+  /** Hidden or locked, by itself or by a group it is in. */
+  hidden: boolean;
+  locked: boolean;
 }
 
 type Drag =
@@ -51,13 +54,14 @@ type Drag =
   | { mode: 'resize'; id: string; start: Pt; geo: Extract<Geo, { kind: 'rect' }>; handle: Handle }
   | { mode: 'point'; id: string; start: Pt; geo: Extract<Geo, { kind: 'poly' }>; index: number };
 
-function flatten(layers: Layer[], offset: Pt = [0, 0], out: Item[] = []): Item[] {
+function flatten(layers: Layer[], offset: Pt = [0, 0], out: Item[] = [], parent = { hidden: false, locked: false }): Item[] {
   for (const l of layers) {
     const geo = layerGeometry(l, offset);
-    if (geo) out.push({ layer: l, geo });
+    const state = { hidden: parent.hidden || !!l.hidden, locked: parent.locked || !!l.locked };
+    if (geo) out.push({ layer: l, geo, ...state });
     if (l.type === 'group') {
       const o = l.offset ?? [0, 0];
-      flatten(l.layers, [offset[0] + o[0], offset[1] + o[1]], out);
+      flatten(l.layers, [offset[0] + o[0], offset[1] + o[1]], out, state);
     }
   }
   return out;
@@ -264,7 +268,7 @@ export function TemplateCanvas(props: Props) {
   function hitTest(p: Pt): Item | null {
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i]!;
-      if (it.layer.locked || it.layer.hidden) continue;
+      if (it.locked || it.hidden) continue;
       if (it.geo.kind === 'group') continue;
       if (contains(it.geo, p)) return it;
     }
@@ -281,7 +285,7 @@ export function TemplateCanvas(props: Props) {
     if (sel && handle && sel.geo.kind === 'rect') {
       send(sel.layer.id, { prop: 'rect', value: sel.geo.rect }, 'start');
       setDrag({ mode: 'resize', id: sel.layer.id, start: p, geo: sel.geo, handle });
-    } else if (sel && pointIndex !== undefined && sel.geo.kind === 'poly') {
+    } else if (sel && !sel.locked && pointIndex !== undefined && sel.geo.kind === 'poly') {
       const geo = sel.geo;
       if (e.altKey && geo.points.length > 3) {
         send(sel.layer.id, { prop: geo.prop, value: geo.points }, 'start');
@@ -291,10 +295,10 @@ export function TemplateCanvas(props: Props) {
       send(sel.layer.id, { prop: geo.prop, value: geo.points }, 'start');
       setDrag({ mode: 'point', id: sel.layer.id, start: p, geo, index: pointIndex });
     } else {
-      const keep = sel && !sel.layer.locked && contains(sel.geo, p, 4) ? sel : null;
+      const keep = sel && !sel.locked && !sel.hidden && contains(sel.geo, p, 4) ? sel : null;
       const hit = keep ?? hitTest(p);
       onSelect(hit ? hit.layer.id : null);
-      if (hit && !hit.layer.locked) {
+      if (hit && !hit.locked) {
         moveStarted.current = false;
         setDrag({ mode: 'move', id: hit.layer.id, start: p, geo: hit.geo, moved: false });
       }
@@ -380,7 +384,7 @@ export function TemplateCanvas(props: Props) {
   }
 
   function onDoubleClick(e: React.MouseEvent<SVGSVGElement>) {
-    if (!sel || sel.geo.kind !== 'poly') return;
+    if (!sel || sel.locked || sel.geo.kind !== 'poly') return;
     const p = toTemplate(e);
     const g = sel.geo;
     const local: Pt = [p[0] - g.offset[0], p[1] - g.offset[1]];
@@ -434,17 +438,18 @@ export function TemplateCanvas(props: Props) {
           />
           {items.map((it) => {
             const [x, y, w, h] = geoBounds(it.geo);
-            return <rect key={it.layer.id} x={x} y={y} width={w} height={h} className={'g-box' + (it.layer.id === selected ? ' sel' : '')} />;
+            if (it.hidden && it.layer.id !== selected) return null;
+            return <rect key={it.layer.id} x={x} y={y} width={w} height={h} className={'g-box' + (it.layer.id === selected ? ' sel' : '') + (it.locked ? ' locked' : '')} />;
           })}
           {sel && sel.geo.kind === 'poly' && (
             <>
               <polygon points={sel.geo.points.map(([x, y]) => `${x + sel.geo.offset[0]},${y + sel.geo.offset[1]}`).join(' ')} className="g-poly" />
-              {sel.geo.points.map(([x, y], i) => (
+              {!sel.locked && sel.geo.points.map(([x, y], i) => (
                 <circle key={i} cx={x + sel.geo.offset[0]} cy={y + sel.geo.offset[1]} r={hs(6)} data-point={i} className="g-point" />
               ))}
             </>
           )}
-          {sel && sel.geo.kind === 'rect' && !sel.layer.locked &&
+          {sel && sel.geo.kind === 'rect' && !sel.locked &&
             HANDLES.map((hd) => {
               const [cx, cy] = handlePos(geoBounds(sel.geo), hd);
               const s = hs(9);

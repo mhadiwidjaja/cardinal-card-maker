@@ -77,6 +77,24 @@ describe('layoutText in a rectangle', () => {
     expect(b.items[0]!.y).toBeCloseTo(98.5);
   });
 
+  it('centres vertically in a shape text area too', () => {
+    const square = { kind: 'polygon' as const, points: [[0, 0], [100, 0], [100, 100], [0, 100]] as [number, number][] };
+    const r = layoutText(tokens('a'), base({ region: square, valign: 'middle' }), mono);
+    expect(r.items[0]!.y).toBeCloseTo(53.5);
+    const two = layoutText(tokens('a\nb'), base({ region: square, valign: 'middle' }), mono);
+    expect(two.lines.map((l) => l.y)).toEqual([40, 50]);
+    const b = layoutText(tokens('a'), base({ region: square, valign: 'bottom' }), mono);
+    expect(b.items[0]!.y).toBeCloseTo(98.5);
+  });
+
+  it('centres vertically in a diamond, where lines get narrower towards the tips', () => {
+    const diamond = { kind: 'polygon' as const, points: [[50, 0], [100, 50], [50, 100], [0, 50]] as [number, number][] };
+    const r = layoutText(tokens('ab'), base({ region: diamond, valign: 'middle' }), mono);
+    // One 10px line: the space above it and below it are about the same.
+    const line = r.lines[0]!;
+    expect(Math.abs(line.y - (100 - (line.y + line.h)))).toBeLessThan(1);
+  });
+
   it('shrinks the font until the text fits', () => {
     const text = 'word '.repeat(60);
     const fixed = layoutText(tokens(text), base(), mono);

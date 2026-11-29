@@ -129,6 +129,7 @@ Each card's `template` column picks a template. A template is a stack of **layer
 
 On the card: click to select a layer, drag to move it, and drag the handles to resize. Shift keeps the axis or the aspect ratio. Alt turns off snapping to the guides. The arrow keys nudge (Shift moves 10 px). On polygons, drag the points, double-click an edge to add a point, and Alt+click a point to remove it.
 
+- **Hide and lock:** point at a layer in the list to see its buttons. The **eye** hides the layer on every card, and the **padlock** locks it, so clicks on the card go through it and it can't be moved. Hidden and locked layers keep a closed eye or a padlock in the list, and hidden ones are dimmed. Hiding or locking a group does the same to everything in it.
 - **Show if** hides a layer unless a condition holds, e.g. `rarity == 'Rare'`. Layers hidden on the sample card are shown faded in the list.
 - **Inheritance:** set *Extends* to build on another template. Inherited layers are marked; anything you change is stored as an override (shown in blue with a ↺ reset button). Tick *Base only* for templates that cards shouldn't use directly.
 - **Faces:** `front`, `back` or anything else. A face can use another template, e.g. every card's back uses `back`.

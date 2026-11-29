@@ -63,6 +63,21 @@ export function setLayerProp(templates: Templates, id: string, face: string, lay
   return t;
 }
 
+/**
+ * Turns a layer's hidden or locked flag on or off. Turning it off removes the setting where that is enough,
+ * and writes `false` when the layer would otherwise still be hidden or locked by the template it extends.
+ */
+export function toggleLayerFlag(templates: Templates, id: string, face: string, layerId: string, prop: 'hidden' | 'locked'): TemplateDef {
+  const flag = (ts: Templates) => {
+    const layers = resolveFace(ts, id, face)?.layers ?? [];
+    const found = findLayer(layers, layerId);
+    return !!(found && (found.list[found.index] as Layer)[prop]);
+  };
+  if (!flag(templates)) return setLayerProp(templates, id, face, layerId, [prop], true);
+  const cleared = setLayerProp(templates, id, face, layerId, [prop], undefined);
+  return flag({ ...templates, [id]: cleared }) ? setLayerProp(templates, id, face, layerId, [prop], false) : cleared;
+}
+
 function setPath(obj: Record<string, unknown>, path: string[], value: unknown, isPatch: boolean) {
   const [head, ...rest] = path;
   if (head === undefined) return;

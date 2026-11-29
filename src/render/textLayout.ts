@@ -247,18 +247,30 @@ export function layoutText(tokens: Token[], opts: LayoutOptions, measure: Measur
 
   const factor = opts.valign === 'middle' ? 0.5 : opts.valign === 'bottom' ? 1 : 0;
   if (factor > 0 && attempt.ok) {
-    const { bottom } = regionBounds(opts.region);
+    // Move the text down until the space above it is `factor` of all the free space (half for "middle").
+    // In a shape the lines can wrap differently or start lower once moved, so it measures again a few
+    // times and keeps the closest result.
+    const { top, bottom } = regionBounds(opts.region);
+    const miss = (a: Attempt) => {
+      const above = (a.lines[0]?.top ?? top) - top;
+      const below = bottom - a.bottom;
+      return factor * (above + below) - above;
+    };
     let offset = 0;
-    for (let i = 0; i < 3; i++) {
-      const free = bottom - attempt.bottom;
-      if (free < 0.5) break;
-      const next = offset + free * factor;
+    let best = { attempt, error: Math.abs(miss(attempt)) };
+    for (let i = 0; i < 6; i++) {
+      const step = miss(attempt);
+      if (Math.abs(step) < 0.5) break;
+      const next = Math.max(0, offset + step);
       const shifted = attemptAt(atoms, size, opts, measure, next);
       if (!shifted.ok || shifted.lines.length !== attempt.lines.length) break;
       offset = next;
       attempt = shifted;
+      const error = Math.abs(miss(shifted));
+      if (error < best.error) best = { attempt: shifted, error };
       if (opts.region.kind === 'rect') break;
     }
+    attempt = best.attempt;
   }
 
   const placed = place(attempt.lines, size, opts, measure);

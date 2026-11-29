@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.1]
+
+### Changed
+
+- **Clearer hide and lock buttons in the layer list.** They are now an eye and a padlock instead of a dot and a small emoji. A hidden or locked layer keeps showing a closed eye or a padlock even when you are not pointing at it, and hidden layers are dimmed, as in Figma. The move and delete buttons are icons too.
+
+### Fixed
+
+- **V-align in shape text areas.** With *Text area* set to *shape*, **V-align: middle** put the text about 90% of the way down instead of in the middle. It is now centred, also in shapes that get narrower at the top or bottom, like a diamond.
+- In a template that extends another, a layer that the base template hides or locks can now be shown or unlocked. Before, clicking the button did nothing.
+- A locked shape or shape text area could still be reshaped by dragging its corner points. Locked layers can no longer be changed on the card.
+- Layers inside a hidden or locked group could still be picked, dragged or nudged with the arrow keys on the card. They now count as hidden or locked too.
+
 ## [0.2.0]
 
 ### New

@@ -11,6 +11,7 @@ import {
   ownEntry,
   replaceOwnEntry,
   setLayerProp,
+  toggleLayerFlag,
   uniqueLayerId,
 } from '../../model/templateOps';
 import type { Card, Game, Layer, LayerPatch, LayerType, Rect, TemplateDef } from '../../model/types';
@@ -83,6 +84,20 @@ export function TemplatesView({ game, assets, assetVersion, project, active }: P
   const sample = allCards[sampleIdx ?? (preferred >= 0 ? preferred : 0)] ?? null;
   const sampleCard: Card = sample?.card ?? { id: 'sample', row: 0, values: {} };
   const sampleSet = sample ? game.sets[sample.setIdx] : undefined;
+
+  // Layers that can't be moved: locked themselves or inside a locked group.
+  const lockedIds = useMemo(() => {
+    const out = new Set<string>();
+    const walk = (ls: Layer[], parent: boolean) => {
+      for (const l of ls) {
+        const locked = parent || !!l.locked;
+        if (locked) out.add(l.id);
+        if (l.type === 'group') walk(l.layers, locked);
+      }
+    };
+    walk(layers, false);
+    return out;
+  }, [layers]);
 
   const hiddenOnCard = useMemo(() => {
     const out = new Set<string>();
@@ -196,7 +211,7 @@ export function TemplatesView({ game, assets, assetVersion, project, active }: P
       } else if (!typing && selected && e.key.startsWith('Arrow')) {
         const found = findLayer(layers, selected);
         const l = found?.list[found.index];
-        if (!l || l.locked) return;
+        if (!l || lockedIds.has(l.id)) return;
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
@@ -471,11 +486,7 @@ export function TemplatesView({ game, assets, assetVersion, project, active }: P
             inherited={inherited}
             hiddenOnCard={hiddenOnCard}
             onSelect={setSelected}
-            onToggle={(id, prop) => {
-              const l = findLayer(layers, id);
-              const cur = l ? (l.list[l.index] as Layer)[prop] : false;
-              setProp(id, [prop], cur ? undefined : true);
-            }}
+            onToggle={(id, prop) => applyOne((ts) => toggleLayerFlag(ts, templateId, activeFace, id, prop))}
             onMove={(id, dir) => applyOne((ts) => moveLayer(ts, templateId, activeFace, id, dir))}
             onDelete={onDelete}
             onAdd={onAdd}

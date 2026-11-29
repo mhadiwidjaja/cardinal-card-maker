@@ -1134,6 +1134,41 @@ test('sidebar: a leftover column in cards.csv can be removed from its warning', 
   assert(errors.length === 0, 'console errors: ' + errors.join('\n'));
 });
 
+test('layer list: hide and lock show as icons on every row, and a locked layer stays put on the card', async (browser) => {
+  const { page, errors } = await newPage(browser, '?demo&tab=templates');
+  await page.locator('.tpl-list li', { hasText: /^Unit/ }).click();
+  const row = page.locator('.layer-list li', { hasText: 'statsText' });
+  const eye = row.getByRole('button', { name: 'Hide statsText' });
+  const lock = row.getByRole('button', { name: 'Lock statsText' });
+  const shown = async (b) => Number(await b.evaluate((el) => getComputedStyle(el).opacity)) > 0.5;
+  await page.mouse.move(5, 5);
+  assert(!(await shown(eye)) && !(await shown(lock)), 'no icons on a plain row');
+  await row.hover();
+  await eye.click();
+  await lock.click();
+  await page.locator('.layer-list li', { hasText: 'stats' }).last().click();
+  await page.mouse.move(5, 5);
+  assert((await row.getAttribute('class')).includes('hid'), 'the hidden row is dimmed');
+  assert((await eye.getAttribute('aria-pressed')) === 'true' && (await shown(eye)), 'the closed eye stays visible');
+  assert((await lock.getAttribute('aria-pressed')) === 'true' && (await shown(lock)), 'the lock stays visible');
+  // Shown again, but still locked: dragging it on the card does nothing.
+  await row.hover();
+  await eye.click();
+  await row.click();
+  const x = numIn(page, 'Position', 0);
+  const before = await x.inputValue();
+  const box = await page.locator('.g-box.sel').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 60, box.y + box.height / 2 - 40, { steps: 6 });
+  await page.mouse.up();
+  // Like in Figma, the click goes through a locked layer to the one below it; the locked one stays where it was.
+  await row.click();
+  assert((await x.inputValue()) === before, 'a locked layer does not move');
+  assert((await page.locator('.g-handle').count()) === 0, 'no resize handles on a locked layer');
+  assert(errors.length === 0, 'console errors: ' + errors.join('\n'));
+});
+
 test('golden images: every demo card face matches its reference picture', async (browser) => {
   const browserName = ['firefox', 'webkit'].includes(process.env.CM_BROWSER) ? process.env.CM_BROWSER : 'edge';
   const goldenDir = path.join(E2E_DIR, 'golden', browserName);

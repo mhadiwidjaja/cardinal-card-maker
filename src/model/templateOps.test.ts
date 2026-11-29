@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveFace } from './resolve';
-import { addLayer, defaultLayer, deleteLayer, moveLayer, ownEntry, setLayerProp } from './templateOps';
+import { addLayer, defaultLayer, deleteLayer, moveLayer, ownEntry, setLayerProp, toggleLayerFlag } from './templateOps';
 import type { TemplateDef } from './types';
 
 function fixture(): Record<string, TemplateDef> {
@@ -95,5 +95,37 @@ describe('moveLayer', () => {
   it('does nothing at the ends', () => {
     const ts = fixture();
     expect(moveLayer(ts, 'base', 'front', 'c', 1)).toBe(ts.base);
+  });
+});
+
+describe('toggleLayerFlag', () => {
+  const flags = (ts: Record<string, TemplateDef>, t: TemplateDef, id: string) => {
+    const l = resolveFace(withT(ts, t), t.id, 'front')!.layers.find((x) => x.id === id)!;
+    return { hidden: !!l.hidden, locked: !!l.locked };
+  };
+  it('hides and shows a layer, leaving no setting behind', () => {
+    const ts = fixture();
+    const on = toggleLayerFlag(ts, 'base', 'front', 'a', 'hidden');
+    expect(flags(ts, on, 'a').hidden).toBe(true);
+    const off = toggleLayerFlag(withT(ts, on), 'base', 'front', 'a', 'hidden');
+    expect(flags(ts, off, 'a').hidden).toBe(false);
+    expect('hidden' in off.faces.front!.layers![0]!).toBe(false);
+  });
+  it('can show an inherited layer that the base template hides', () => {
+    const ts = fixture();
+    ts.base = setLayerProp(ts, 'base', 'front', 'b', ['hidden'], true);
+    ts.base = setLayerProp(ts, 'base', 'front', 'b', ['locked'], true);
+    const shown = toggleLayerFlag(ts, 'child', 'front', 'b', 'hidden');
+    expect(flags(ts, shown, 'b')).toEqual({ hidden: false, locked: true });
+    expect(ownEntry(shown, 'front', 'b')).toEqual({ id: 'b', hidden: false });
+    const unlocked = toggleLayerFlag(ts, 'child', 'front', 'b', 'locked');
+    expect(flags(ts, unlocked, 'b').locked).toBe(false);
+  });
+  it('removes its own patch when the base template does not set the flag', () => {
+    const ts = fixture();
+    const on = toggleLayerFlag(ts, 'child', 'front', 'a', 'locked');
+    expect(ownEntry(on, 'front', 'a')).toEqual({ id: 'a', locked: true });
+    const off = toggleLayerFlag(withT(ts, on), 'child', 'front', 'a', 'locked');
+    expect(ownEntry(off, 'front', 'a')).toBeNull();
   });
 });
